@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/widgets/adaptive_sheet.dart';
 import '../providers/dashboard_providers.dart';
 import 'admin_theme.dart';
 
@@ -141,10 +143,10 @@ class _AdminUsersScreenState extends ConsumerState<AdminUsersScreen> {
                   return ListView.separated(
                     padding: const EdgeInsets.all(16),
                     itemCount: filtered.length,
-                    separatorBuilder: (_, __) => Container(
+                    separatorBuilder: (context, index) => Container(
                       height: 1, color: AP.el,
                       margin: const EdgeInsets.only(left: 66)),
-                    itemBuilder: (_, i) => _UserRow(data: filtered[i]),
+                    itemBuilder: (context, i) => _UserRow(data: filtered[i]),
                   );
                 },
               ),
@@ -183,8 +185,17 @@ class _UserRow extends StatelessWidget {
     final roleColor = _roleColor(role);
     final initial   = name.isNotEmpty ? name[0].toUpperCase() : '?';
 
-    return Container(
+    return Material(
       color: AP.card,
+      child: InkWell(
+        onTap: () => showAdaptiveSheet(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: Colors.transparent,
+          builder: (_) => _UserDetailSheet(data: data)),
+        splashColor: AP.accent.withValues(alpha: 0.04),
+        highlightColor: AP.el.withValues(alpha: 0.2),
+        child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       child: Row(children: [
         Container(
@@ -248,8 +259,10 @@ class _UserRow extends StatelessWidget {
                 color: AP.amber, fontSize: 10,
                 fontWeight: FontWeight.w600)),
         ]),
+        const SizedBox(width: 4),
+        const Icon(Icons.chevron_right_rounded, color: AP.muted, size: 16),
       ]),
-    );
+    )));
   }
 
   Color _roleColor(String role) => switch (role) {
@@ -272,4 +285,172 @@ class _UserRow extends StatelessWidget {
     if (dt == null) return '—';
     return '${dt.day}/${dt.month}/${dt.year}';
   }
+}
+
+// ─── User detail sheet ────────────────────────────────────────────────────────
+
+class _UserDetailSheet extends StatelessWidget {
+  final Map<String, dynamic> data;
+  const _UserDetailSheet({required this.data});
+
+  @override
+  Widget build(BuildContext context) {
+    final name      = data['full_name'] as String? ?? '—';
+    final email     = data['email']    as String? ?? '—';
+    final role      = data['role']     as String? ?? 'unknown';
+    final isAdmin   = data['is_admin'] as bool? ?? false;
+    final onboarded = data['onboarding_completed'] as bool? ?? false;
+    final createdAt = data['created_at'] as String?;
+    final dt        = createdAt != null ? DateTime.tryParse(createdAt) : null;
+    final joined    = dt != null
+        ? '${dt.day}/${dt.month}/${dt.year}'
+        : '—';
+    final roleColor = _roleColor(role);
+    final initial   = name.isNotEmpty ? name[0].toUpperCase() : '?';
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: AP.surface,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      child: DraggableScrollableSheet(
+        initialChildSize: 0.55,
+        minChildSize: 0.4,
+        maxChildSize: 0.85,
+        expand: false,
+        builder: (_, ctrl) => ListView(
+          controller: ctrl,
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 34),
+          children: [
+            // Handle
+            Center(
+              child: Container(
+                width: 36, height: 4,
+                margin: const EdgeInsets.only(bottom: 20),
+                decoration: BoxDecoration(
+                  color: AP.el, borderRadius: BorderRadius.circular(2)))),
+
+            // Avatar + name
+            Row(children: [
+              Container(
+                width: 52, height: 52,
+                decoration: BoxDecoration(
+                  color: roleColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14)),
+                child: Center(
+                  child: Text(initial,
+                    style: TextStyle(
+                      color: roleColor, fontSize: 22,
+                      fontWeight: FontWeight.w800)))),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Flexible(
+                      child: Text(name,
+                        style: const TextStyle(
+                          color: AP.text, fontSize: 18,
+                          fontWeight: FontWeight.w800))),
+                    if (isAdmin) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AP.accent.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(4)),
+                        child: const Text('ADMIN',
+                          style: TextStyle(
+                            color: AP.accent, fontSize: 9,
+                            fontWeight: FontWeight.w800))),
+                    ],
+                  ]),
+                  const SizedBox(height: 4),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: roleColor.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(20)),
+                    child: Text(_roleLabel(role),
+                      style: TextStyle(
+                        color: roleColor, fontSize: 11,
+                        fontWeight: FontWeight.w700))),
+                ])),
+            ]),
+
+            const SizedBox(height: 24),
+            Container(height: 1, color: AP.el),
+            const SizedBox(height: 20),
+
+            // Fields
+            _DetailRow(label: 'Email', value: email),
+            _DetailRow(label: 'Joined', value: joined),
+            _DetailRow(
+              label: 'Onboarding',
+              value: onboarded ? 'Complete' : 'Not completed',
+              valueColor: onboarded ? AP.green : AP.amber),
+
+            const SizedBox(height: 24),
+
+            // Copy email
+            OutlinedButton.icon(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: email));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Email copied'),
+                    duration: Duration(seconds: 2),
+                    behavior: SnackBarBehavior.floating));
+              },
+              icon: const Icon(Icons.copy_rounded, size: 15),
+              label: const Text('Copy email address'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AP.accent,
+                side: BorderSide(color: AP.accent.withValues(alpha: 0.4)),
+                minimumSize: const Size(double.infinity, 46),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12))),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Color _roleColor(String role) => switch (role) {
+    'landlord'   => AP.blue,
+    'tenant'     => AP.green,
+    'contractor' => AP.accent,
+    'agent'      => const Color(0xFFA855F7),
+    _            => AP.muted,
+  };
+
+  String _roleLabel(String role) => switch (role) {
+    'landlord'   => 'Landlord',
+    'tenant'     => 'Tenant',
+    'contractor' => 'Contractor',
+    'agent'      => 'Agent',
+    _            => role,
+  };
+}
+
+class _DetailRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color? valueColor;
+  const _DetailRow({required this.label, required this.value, this.valueColor});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label,
+          style: const TextStyle(color: AP.sub, fontSize: 13)),
+        Text(value,
+          style: TextStyle(
+            color: valueColor ?? AP.text,
+            fontSize: 13,
+            fontWeight: FontWeight.w600)),
+      ]),
+  );
 }
