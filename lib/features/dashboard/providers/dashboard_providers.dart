@@ -335,13 +335,15 @@ Future<List<ComplianceDoc>> complianceDocs(
 class ComplianceSummary {
   final int expiringSoon; // within 60 days
   final int expired;
+  final bool noDocs; // tenancies exist but zero compliance docs uploaded
 
   const ComplianceSummary({
     required this.expiringSoon,
     required this.expired,
+    this.noDocs = false,
   });
 
-  bool get hasAlerts => expiringSoon > 0 || expired > 0;
+  bool get hasAlerts => expiringSoon > 0 || expired > 0 || noDocs;
   int get total => expiringSoon + expired;
 }
 
@@ -372,11 +374,15 @@ Future<ComplianceSummary> complianceSummary(Ref ref) async {
         .inFilter('tenancy_id', propertyIds)
         .not('expiry_date', 'is', null);
 
+    if ((docRows as List).isEmpty) {
+      return const ComplianceSummary(expiringSoon: 0, expired: 0, noDocs: true);
+    }
+
     int expiringSoon = 0;
     int expired = 0;
     final now = DateTime.now();
 
-    for (final row in (docRows as List)) {
+    for (final row in docRows) {
       final expiry = DateTime.tryParse(row['expiry_date'] as String? ?? '');
       if (expiry == null) continue;
       final days = expiry.difference(now).inDays;
@@ -2443,7 +2449,7 @@ class SaveContractorDetails extends _$SaveContractorDetails {
     required String accountNumber,
   }) async {
     final user = supabase.auth.currentUser;
-    if (user == null) return;
+    if (user == null) throw Exception('Not logged in');
     try {
       await supabase.from('profiles').update({
         'bank_account_name':   bankAccountName,
@@ -2453,6 +2459,7 @@ class SaveContractorDetails extends _$SaveContractorDetails {
       ref.invalidate(currentProfileProvider);
     } catch (e, st) {
       dev.log('saveBankDetails error', error: e, stackTrace: st, name: 'dashboard');
+      rethrow;
     }
   }
 }
