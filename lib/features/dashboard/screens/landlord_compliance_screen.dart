@@ -22,7 +22,6 @@ const _accent = Color(0xFF3B82F6);
 const _green  = Color(0xFF22C55E);
 const _amber  = Color(0xFFFBBF24);
 const _red    = Color(0xFFEF4444);
-const _purple = Color(0xFFA855F7); // kept for rent review increase indicator
 
 enum _LCompTab { certificates, rentReviews, section8, pets }
 
@@ -146,7 +145,13 @@ class _LandlordComplianceScreenState
   }
 
   Widget _buildContent() => switch (_tab) {
-    _LCompTab.certificates => _CertsTab(onAdd: () => _onAddTap(context)),
+    _LCompTab.certificates => _CertsTab(
+        onAdd: ({initialCertType, initialTenancyId}) => _showAddCertSheet(
+          context,
+          initialCertType: initialCertType,
+          initialTenancyId: initialTenancyId,
+        ),
+      ),
     _LCompTab.rentReviews  => _RentReviewsTab(onAdd: () => _onAddTap(context)),
     _LCompTab.section8     => _Section8Tab(),
     _LCompTab.pets         => _PetsTab(),
@@ -179,7 +184,10 @@ class _LandlordComplianceScreenState
     );
   }
 
-  void _showAddCertSheet(BuildContext context) {
+  void _showAddCertSheet(BuildContext context, {
+    String? initialCertType,
+    String? initialTenancyId,
+  }) {
     showAdaptiveSheet(
       context: context,
       isScrollControlled: true,
@@ -187,9 +195,14 @@ class _LandlordComplianceScreenState
       shape: const RoundedRectangleBorder(
           borderRadius:
               BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) => _AddCertSheet(onSaved: () {
-        ref.invalidate(landlordComplianceCertsProvider);
-      }),
+      builder: (_) => _AddCertSheet(
+        onSaved: () {
+          ref.invalidate(landlordComplianceCertsProvider);
+          ref.invalidate(landlordPropertyComplianceProvider);
+        },
+        initialCertType: initialCertType,
+        initialTenancyId: initialTenancyId,
+      ),
     );
   }
 
@@ -209,208 +222,303 @@ class _LandlordComplianceScreenState
   }
 }
 
-// ─── Certificates Tab ─────────────────────────────────────────────────────────
+// ─── Certificates Tab — per-property compliance checklist ────────────────────
+
 class _CertsTab extends ConsumerWidget {
-  final VoidCallback onAdd;
+  final void Function({String? initialCertType, String? initialTenancyId}) onAdd;
   const _CertsTab({required this.onAdd});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final certsAsync = ref.watch(landlordComplianceCertsProvider);
-    return certsAsync.when(
+    final groupsAsync = ref.watch(landlordPropertyComplianceProvider);
+    final p = AbodePalette.of(context);
+
+    return groupsAsync.when(
       loading: () => const SkeletonCertList(),
       error: (e, _) =>
           Center(child: Text('$e', style: const TextStyle(color: _red))),
-      data: (certs) {
-        if (certs.isEmpty) {
+      data: (groups) {
+        if (groups.isEmpty) {
           return _EmptyState(
-            message: 'No certificates yet',
-            subtitle: 'Gas Safety (CP12), EICR, and EPC are legally required for all rented properties. Add your first to start tracking.',
+            message: 'No active tenancies',
+            subtitle: 'Compliance certificates will appear here once you have an active tenancy.',
             icon: Icons.verified_outlined,
             actionLabel: 'Add Certificate',
-            onAction: onAdd,
+            onAction: () => onAdd(),
           );
         }
-        return ListView.separated(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          itemCount: certs.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 8),
-          itemBuilder: (_, i) => _CertCard(cert: certs[i]),
-        );
-      },
-    );
-  }
-}
 
-class _CertCard extends StatelessWidget {
-  final ComplianceCertificate cert;
-  const _CertCard({required this.cert});
+        final compliantCount = groups.where((g) => g.isFullyCompliant).length;
+        final allGood = compliantCount == groups.length;
 
-  @override
-  Widget build(BuildContext context) {
-    final pal = AbodePalette.of(context);
-    final fmt = DateFormat('d MMM yyyy');
-    final statusColor = switch (cert.status) {
-      'expired'       => _red,
-      'expiring_soon' => _amber,
-      'missing'       => _red,
-      _               => _green,
-    };
-    final hasDoc = cert.documentUrl != null && cert.documentUrl!.isNotEmpty;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: pal.card,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-            color: cert.isExpired
-                ? _red.withValues(alpha: 0.5)
-                : cert.isExpiringSoon
-                    ? _amber.withValues(alpha: 0.4)
-                    : pal.border),
-      ),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          children: [
+            // ── Summary banner ──────────────────────────────────────────────
+            Container(
+              margin: const EdgeInsets.only(bottom: 16),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: allGood
+                    ? _green.withValues(alpha: 0.08)
+                    : _amber.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: allGood
+                      ? _green.withValues(alpha: 0.3)
+                      : _amber.withValues(alpha: 0.3),
+                ),
+              ),
+              child: Row(children: [
                 Container(
                   width: 40, height: 40,
                   decoration: BoxDecoration(
-                    color: statusColor.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(10),
+                    color: (allGood ? _green : _amber).withValues(alpha: 0.15),
+                    shape: BoxShape.circle,
                   ),
-                  child: Icon(_certIcon(cert.certType),
-                      color: statusColor, size: 20),
+                  child: Icon(
+                    allGood
+                        ? Icons.verified_user_rounded
+                        : Icons.warning_amber_rounded,
+                    color: allGood ? _green : _amber,
+                    size: 20,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(cert.displayType,
-                          style: TextStyle(
-                              color: pal.text,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 14)),
+                      Text(
+                        allGood
+                            ? 'All properties compliant'
+                            : '$compliantCount of ${groups.length} properties fully compliant',
+                        style: TextStyle(
+                          color: allGood ? _green : _amber,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                       const SizedBox(height: 2),
                       Text(
-                        'Expires ${fmt.format(cert.expiryDate)}'
-                        '${cert.daysUntilExpiry >= 0 ? ' (${cert.daysUntilExpiry}d)' : ' (EXPIRED)'}',
+                        allGood
+                            ? 'Gas Safety, EICR, and EPC are all valid.'
+                            : 'Missing or expired certificates must be renewed to comply with the Renters Rights Act.',
                         style: TextStyle(
-                            color: cert.isExpired
-                                ? _red
-                                : cert.isExpiringSoon
-                                    ? _amber
-                                    : pal.sub,
-                            fontSize: 12),
+                          color: p.sub,
+                          fontSize: 12,
+                          height: 1.4,
+                        ),
                       ),
-                      if (cert.certRef != null) ...[
-                        const SizedBox(height: 2),
-                        Text('Ref: ${cert.certRef}',
-                            style: TextStyle(
-                                color: pal.muted, fontSize: 11)),
-                      ],
                     ],
                   ),
                 ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: statusColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                            color: statusColor.withValues(alpha: 0.3)),
-                      ),
-                      child: Text(
-                        cert.status.replaceAll('_', ' ').toUpperCase(),
-                        style: TextStyle(
-                            color: statusColor,
-                            fontSize: 10,
+              ]),
+            ),
+
+            // ── Per-property cards ──────────────────────────────────────────
+            ...groups.map((group) => Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _PropertyComplianceCard(
+                group: group,
+                onUpload: (certType) => onAdd(
+                  initialCertType: certType,
+                  initialTenancyId: group.tenancyId,
+                ),
+              ),
+            )),
+          ],
+        );
+      },
+    );
+  }
+}
+
+// ─── Per-property compliance card ────────────────────────────────────────────
+
+class _PropertyComplianceCard extends StatelessWidget {
+  final PropertyComplianceGroup group;
+  final void Function(String certType) onUpload;
+
+  const _PropertyComplianceCard({
+    required this.group,
+    required this.onUpload,
+  });
+
+  static const _meta = <String, (IconData, String, String)>{
+    'gas_safety': (Icons.local_fire_department_outlined, 'Gas Safety (CP12)', 'Annually · Gas Safety Regs 1998'),
+    'eicr':       (Icons.electrical_services_outlined,   'EICR',              'Every 5 years · Electrical Safety Regs 2020'),
+    'epc':        (Icons.eco_outlined,                   'EPC',               'Min. E rating · valid 10 years'),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AbodePalette.of(context);
+    final fmt = DateFormat('d MMM yyyy');
+
+    return Container(
+      decoration: BoxDecoration(
+        color: p.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: group.isFullyCompliant ? p.border : _amber.withValues(alpha: 0.4),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Address header
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+            child: Row(children: [
+              Icon(Icons.home_outlined, size: 14, color: p.sub),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  group.address,
+                  style: TextStyle(
+                    color: p.text,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (group.isFullyCompliant)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: _green.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Text('Compliant',
+                    style: TextStyle(color: _green, fontSize: 10, fontWeight: FontWeight.w700)),
+                ),
+            ]),
+          ),
+          Divider(color: p.border, height: 1),
+
+          // Required cert rows
+          ...PropertyComplianceGroup.requiredTypes.asMap().entries.map((entry) {
+            final i = entry.key;
+            final certType = entry.value;
+            final cert = group.certs[certType];
+            final (icon, label, legal) = _meta[certType]!;
+            final isLast = i == PropertyComplianceGroup.requiredTypes.length - 1;
+
+            final isMissing  = cert == null;
+            final isExpired  = cert != null && cert.isExpired;
+            final isExpiring = cert != null && !cert.isExpired && cert.isExpiringSoon;
+            final isValid    = cert != null && !cert.isExpired && !cert.isExpiringSoon;
+
+            final statusColor = (isMissing || isExpired)
+                ? _red
+                : isExpiring
+                    ? _amber
+                    : _green;
+
+            String statusText;
+            if (isMissing) {
+              statusText = 'Not uploaded';
+            } else if (isExpired) {
+              statusText = 'Expired ${(-cert.daysUntilExpiry)} days ago';
+            } else if (isExpiring) {
+              statusText = 'Expires in ${cert.daysUntilExpiry} days · ${fmt.format(cert.expiryDate)}';
+            } else {
+              statusText = 'Valid · Expires ${fmt.format(cert.expiryDate)}';
+            }
+
+            final needsAction = isMissing || isExpired || isExpiring;
+
+            return Column(children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Container(
+                    width: 36, height: 36,
+                    decoration: BoxDecoration(
+                      color: statusColor.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Icon(icon, color: statusColor, size: 18),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(label,
+                          style: TextStyle(
+                            color: p.text, fontSize: 13,
+                            fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 2),
+                        Text(legal,
+                          style: TextStyle(color: p.muted, fontSize: 11)),
+                        const SizedBox(height: 3),
+                        Text(statusText,
+                          style: TextStyle(
+                            color: isValid ? p.sub : statusColor,
+                            fontSize: 12,
+                            fontWeight: isValid ? FontWeight.normal : FontWeight.w600,
+                          )),
+                        if (cert?.certRef != null) ...[
+                          const SizedBox(height: 2),
+                          Text('Ref: ${cert!.certRef}',
+                            style: TextStyle(color: p.muted, fontSize: 11)),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (needsAction) ...[
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: () => onUpload(certType),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: (isMissing || isExpired)
+                              ? _accent.withValues(alpha: 0.1)
+                              : _amber.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: (isMissing || isExpired)
+                                ? _accent.withValues(alpha: 0.3)
+                                : _amber.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Text(
+                          isExpiring ? 'Renew' : 'Upload',
+                          style: TextStyle(
+                            color: (isMissing || isExpired) ? _accent : _amber,
+                            fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            letterSpacing: 0.4),
+                          ),
+                        ),
                       ),
                     ),
-                    if (!hasDoc) ...[
-                      const SizedBox(height: 6),
-                      Row(children: [
-                        Icon(Icons.warning_amber_rounded,
-                            size: 11, color: pal.muted),
-                        const SizedBox(width: 3),
-                        Text('No doc',
-                            style: TextStyle(
-                                color: pal.muted, fontSize: 10)),
-                      ]),
-                    ],
                   ],
-                ),
-              ],
-            ),
-          ),
-          if (hasDoc) ...[
-            Container(height: 1, color: pal.border.withValues(alpha: 0.5)),
-            GestureDetector(
-              onTap: () => _openDoc(context),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 14, vertical: 9),
-                child: Row(children: [
-                  Icon(Icons.picture_as_pdf_outlined,
-                      size: 14, color: _accent),
-                  const SizedBox(width: 6),
-                  Text('View certificate document',
-                      style: TextStyle(
-                          color: _accent,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600)),
-                  const Spacer(),
-                  Icon(Icons.open_in_new_rounded,
-                      size: 13, color: _accent),
                 ]),
               ),
-            ),
-          ],
+              if (!isLast) Divider(color: p.border, height: 1, indent: 62),
+            ]);
+          }),
         ],
       ),
     );
   }
-
-  Future<void> _openDoc(BuildContext context) async {
-    try {
-      final signedUrl = await supabase.storage
-          .from('compliance-docs')
-          .createSignedUrl(cert.documentUrl!, 300); // 5-min link
-      final uri = Uri.parse(signedUrl);
-      if (await canLaunchUrl(uri)) {
-        await launchUrl(uri, mode: LaunchMode.externalApplication);
-      }
-    } catch (_) {
-      if (context.mounted) {
-        showAbodeToast(context, 'Could not open document', isError: true);
-      }
-    }
-  }
-
-  IconData _certIcon(String type) => switch (type) {
-    'gas_safety'  => Icons.local_fire_department_outlined,
-    'eicr'        => Icons.electrical_services_outlined,
-    'epc'         => Icons.eco_outlined,
-    'pat_test'    => Icons.power_outlined,
-    'fire_risk'   => Icons.fire_extinguisher_outlined,
-    'legionella'  => Icons.water_drop_outlined,
-    _             => Icons.description_outlined,
-  };
 }
 
 // ─── Add Cert Sheet ───────────────────────────────────────────────────────────
 class _AddCertSheet extends ConsumerStatefulWidget {
   final VoidCallback onSaved;
-  const _AddCertSheet({required this.onSaved});
+  final String? initialCertType;
+  final String? initialTenancyId;
+  const _AddCertSheet({
+    required this.onSaved,
+    this.initialCertType,
+    this.initialTenancyId,
+  });
 
   @override
   ConsumerState<_AddCertSheet> createState() => _AddCertSheetState();
@@ -419,8 +527,8 @@ class _AddCertSheet extends ConsumerStatefulWidget {
 class _AddCertSheetState extends ConsumerState<_AddCertSheet> {
   AbodePalette get p => AbodePalette.of(context);
 
-  String? _tenancyId;
-  String   _certType   = 'gas_safety';
+  late String? _tenancyId = widget.initialTenancyId;
+  late String  _certType  = widget.initialCertType ?? 'gas_safety';
   DateTime _issuedDate = DateTime.now();
   DateTime _expiryDate = DateTime.now().add(const Duration(days: 365));
   final _issuedByCtrl = TextEditingController();

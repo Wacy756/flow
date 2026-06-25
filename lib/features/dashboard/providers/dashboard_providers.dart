@@ -2560,6 +2560,88 @@ final landlordComplianceCertsProvider =
 });
 
 // ---------------------------------------------------------------------------
+// Landlord — per-property compliance grouping
+// ---------------------------------------------------------------------------
+
+class PropertyComplianceGroup {
+  final String tenancyId;
+  final String address;
+  final Map<String, ComplianceCertificate?> certs;
+
+  const PropertyComplianceGroup({
+    required this.tenancyId,
+    required this.address,
+    required this.certs,
+  });
+
+  static const requiredTypes = ['gas_safety', 'eicr', 'epc'];
+
+  bool get isFullyCompliant => requiredTypes.every((t) {
+    final c = certs[t];
+    return c != null && !c.isExpired;
+  });
+
+  bool get hasExpiringSoon => !isFullyCompliant
+      ? false
+      : requiredTypes.any((t) {
+          final c = certs[t];
+          return c != null && c.isExpiringSoon;
+        });
+}
+
+final landlordPropertyComplianceProvider =
+    FutureProvider<List<PropertyComplianceGroup>>((ref) async {
+  final user = supabase.auth.currentUser;
+  if (user == null) return [];
+  try {
+    final tenancyRows = await supabase
+        .from('tenancies')
+        .select('id, address_line_1, address_line_2, postcode')
+        .eq('landlord_id', user.id)
+        .inFilter('status', ['active', 'pending', 'expiring_soon', 'holding_over', 'periodic']);
+
+    if ((tenancyRows as List).isEmpty) return [];
+    final ids = tenancyRows.map((r) => r['id'] as String).toList();
+
+    final certRows = await supabase
+        .from('compliance_certificates')
+        .select('*')
+        .inFilter('tenancy_id', ids)
+        .order('expiry_date', ascending: false);
+
+    // Group certs by tenancy, keeping the most recent per type
+    final byTenancy = <String, Map<String, ComplianceCertificate>>{};
+    for (final row in (certRows as List)) {
+      final cert = ComplianceCertificate.fromJson(
+          Map<String, dynamic>.from(row as Map));
+      (byTenancy[cert.tenancyId] ??= {}).putIfAbsent(cert.certType, () => cert);
+    }
+
+    return tenancyRows.map((r) {
+      final tid = r['id'] as String;
+      final parts = [
+        r['address_line_1'] as String? ?? '',
+        if ((r['address_line_2'] as String?)?.isNotEmpty == true)
+          r['address_line_2'] as String,
+        r['postcode'] as String? ?? '',
+      ].where((s) => s.isNotEmpty).toList();
+      final certsMap = byTenancy[tid] ?? {};
+      return PropertyComplianceGroup(
+        tenancyId: tid,
+        address: parts.join(', '),
+        certs: {
+          for (final t in PropertyComplianceGroup.requiredTypes) t: certsMap[t],
+        },
+      );
+    }).toList();
+  } catch (e, st) {
+    dev.log('landlordPropertyComplianceProvider error',
+        error: e, stackTrace: st, name: 'dashboard');
+    return [];
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Landlord — all overdue/at-risk rent payments (for Action Center)
 // ---------------------------------------------------------------------------
 
