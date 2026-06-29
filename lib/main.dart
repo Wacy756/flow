@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,20 +15,45 @@ import 'core/theme/theme_provider.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  configureUrlStrategy(); // clean web URLs (/contractors, not /#/contractors); no-op off-web
+  configureUrlStrategy();
   await dotenv.load(fileName: '.env');
-  Stripe.publishableKey = dotenv.env['STRIPE_PUBLISHABLE_KEY'] ?? '';
-  await Stripe.instance.applySettings();
+
+  try {
+    final stripeKey = dotenv.env['STRIPE_PUBLISHABLE_KEY'] ?? '';
+    if (stripeKey.isNotEmpty) {
+      Stripe.publishableKey = stripeKey;
+      if (!kIsWeb) await Stripe.instance.applySettings();
+    }
+  } catch (_) {}
+
   await SupabaseService.initialize();
+
+  // Capture Flutter framework errors (widget build failures, etc.)
+  FlutterError.onError = (details) {
+    Sentry.captureException(details.exception, stackTrace: details.stack);
+  };
+
+  // Capture async errors not caught by the Flutter framework
+  PlatformDispatcher.instance.onError = (error, stack) {
+    Sentry.captureException(error, stackTrace: stack);
+    return true;
+  };
 
   await SentryFlutter.init(
     (options) {
-      options.dsn = dotenv.env['SENTRY_DSN'] ?? '';
-      options.tracesSampleRate = 0.2;
+      options.dsn         = dotenv.env['SENTRY_DSN'] ?? '';
+      options.environment = kReleaseMode ? 'production' : 'development';
+      // 100% trace sampling until the first real users are in — drop to 0.2 at scale
+      options.tracesSampleRate = kReleaseMode ? 1.0 : 0.0;
+      options.debug       = !kReleaseMode;
     },
+    // appRunner inside init so Sentry catches startup crashes too
+    appRunner: () => runApp(
+      SentryWidget(
+        child: const ProviderScope(child: AbodeApp()),
+      ),
+    ),
   );
-
-  runApp(const ProviderScope(child: AbodeApp()));
 }
 
 class AbodeApp extends ConsumerWidget {

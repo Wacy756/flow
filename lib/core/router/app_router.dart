@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../../features/auth/screens/auth_screen.dart';
 import '../../features/dashboard/screens/dashboard_screen.dart';
@@ -88,9 +89,7 @@ Page<void> _slidePage(LocalKey key, Widget child) =>
 @riverpod
 GoRouter appRouter(Ref ref) {
   return GoRouter(
-    // Skip the animated app splash on web — a marketing site should paint its
-    // content immediately, not play a 2s app-launch animation. The redirect
-    // below still routes signed-in users straight to the dashboard.
+    observers: [SentryNavigatorObserver()],
     initialLocation: kIsWeb ? AppRoutes.landing : AppRoutes.splash,
     redirect: (context, state) {
       final session = supabase.auth.currentSession;
