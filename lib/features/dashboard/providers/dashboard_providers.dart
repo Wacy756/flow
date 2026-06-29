@@ -2564,12 +2564,14 @@ final landlordComplianceCertsProvider =
 // ---------------------------------------------------------------------------
 
 class PropertyComplianceGroup {
-  final String tenancyId;
+  final String propertyId;
+  final String? tenancyId; // null for vacant properties
   final String address;
   final Map<String, ComplianceCertificate?> certs;
 
   const PropertyComplianceGroup({
-    required this.tenancyId,
+    required this.propertyId,
+    this.tenancyId,
     required this.address,
     required this.certs,
   });
@@ -2594,43 +2596,68 @@ final landlordPropertyComplianceProvider =
   final user = supabase.auth.currentUser;
   if (user == null) return [];
   try {
-    final tenancyRows = await supabase
-        .from('tenancies')
-        .select('id, address_line_1, address_line_2, postcode')
-        .eq('landlord_id', user.id)
-        .inFilter('status', ['active', 'pending', 'expiring_soon', 'holding_over', 'periodic']);
+    // Start from properties so vacant properties (no tenancy) are included
+    final props = await ref.watch(landlordPropertiesProvider.future);
+    if (props.isEmpty) return [];
 
-    if ((tenancyRows as List).isEmpty) return [];
-    final ids = tenancyRows.map((r) => r['id'] as String).toList();
+    final propertyIds = props.map((p) => p.id).toList();
+    const activeStatuses = ['active', 'pending', 'expiring_soon', 'holding_over', 'periodic'];
+    final tenancyIds = props
+        .expand((p) => p.tenancies
+            .where((t) => activeStatuses.contains(t.status))
+            .map((t) => t.id))
+        .toList();
 
-    final certRows = await supabase
-        .from('compliance_certificates')
-        .select('*')
-        .inFilter('tenancy_id', ids)
-        .order('expiry_date', ascending: false);
-
-    // Group certs by tenancy, keeping the most recent per type
-    final byTenancy = <String, Map<String, ComplianceCertificate>>{};
-    for (final row in (certRows as List)) {
-      final cert = ComplianceCertificate.fromJson(
-          Map<String, dynamic>.from(row as Map));
-      (byTenancy[cert.tenancyId] ??= {}).putIfAbsent(cert.certType, () => cert);
+    // Fetch certs linked to any of these properties or tenancies
+    final filters = <String>[];
+    if (propertyIds.isNotEmpty) {
+      filters.add('property_id.in.(${propertyIds.join(',')})');
+    }
+    if (tenancyIds.isNotEmpty) {
+      filters.add('tenancy_id.in.(${tenancyIds.join(',')})');
     }
 
-    return tenancyRows.map((r) {
-      final tid = r['id'] as String;
-      final parts = [
-        r['address_line_1'] as String? ?? '',
-        if ((r['address_line_2'] as String?)?.isNotEmpty == true)
-          r['address_line_2'] as String,
-        r['postcode'] as String? ?? '',
-      ].where((s) => s.isNotEmpty).toList();
-      final certsMap = byTenancy[tid] ?? {};
+    final byProperty = <String, Map<String, ComplianceCertificate>>{};
+    final byTenancy  = <String, Map<String, ComplianceCertificate>>{};
+
+    if (filters.isNotEmpty) {
+      final certRows = await supabase
+          .from('compliance_certificates')
+          .select('*')
+          .or(filters.join(','))
+          .order('expiry_date', ascending: false);
+
+      for (final row in certRows as List) {
+        final cert = ComplianceCertificate.fromJson(
+            Map<String, dynamic>.from(row as Map));
+        if (cert.propertyId != null) {
+          (byProperty[cert.propertyId!] ??= {})
+              .putIfAbsent(cert.certType, () => cert);
+        }
+        if (cert.tenancyId.isNotEmpty) {
+          (byTenancy[cert.tenancyId] ??= {})
+              .putIfAbsent(cert.certType, () => cert);
+        }
+      }
+    }
+
+    return props.map((prop) {
+      final activeTenancy = prop.tenancies
+          .where((t) => activeStatuses.contains(t.status))
+          .firstOrNull;
+
+      // Merge: tenancy-level certs first, property-level certs override
+      final merged = <String, ComplianceCertificate>{
+        ...?( activeTenancy != null ? byTenancy[activeTenancy.id] : null),
+        ...(byProperty[prop.id] ?? {}),
+      };
+
       return PropertyComplianceGroup(
-        tenancyId: tid,
-        address: parts.join(', '),
+        propertyId: prop.id,
+        tenancyId: activeTenancy?.id,
+        address: prop.displayAddress,
         certs: {
-          for (final t in PropertyComplianceGroup.requiredTypes) t: certsMap[t],
+          for (final t in PropertyComplianceGroup.requiredTypes) t: merged[t],
         },
       );
     }).toList();

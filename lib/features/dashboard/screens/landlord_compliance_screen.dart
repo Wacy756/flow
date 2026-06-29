@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../models/compliance_certificate.dart';
 import '../models/pet_request.dart';
+import '../models/property_record.dart';
 import '../models/rent_review.dart';
 import '../models/section8_ground.dart';
 import '../providers/agent_providers.dart';
@@ -146,10 +147,10 @@ class _LandlordComplianceScreenState
 
   Widget _buildContent() => switch (_tab) {
     _LCompTab.certificates => _CertsTab(
-        onAdd: ({initialCertType, initialTenancyId}) => _showAddCertSheet(
+        onAdd: ({initialCertType, initialPropertyId}) => _showAddCertSheet(
           context,
           initialCertType: initialCertType,
-          initialTenancyId: initialTenancyId,
+          initialPropertyId: initialPropertyId,
         ),
       ),
     _LCompTab.rentReviews  => _RentReviewsTab(onAdd: () => _onAddTap(context)),
@@ -186,7 +187,7 @@ class _LandlordComplianceScreenState
 
   void _showAddCertSheet(BuildContext context, {
     String? initialCertType,
-    String? initialTenancyId,
+    String? initialPropertyId,
   }) {
     showAdaptiveSheet(
       context: context,
@@ -201,7 +202,7 @@ class _LandlordComplianceScreenState
           ref.invalidate(landlordPropertyComplianceProvider);
         },
         initialCertType: initialCertType,
-        initialTenancyId: initialTenancyId,
+        initialPropertyId: initialPropertyId,
       ),
     );
   }
@@ -225,7 +226,7 @@ class _LandlordComplianceScreenState
 // ─── Certificates Tab — per-property compliance checklist ────────────────────
 
 class _CertsTab extends ConsumerWidget {
-  final void Function({String? initialCertType, String? initialTenancyId}) onAdd;
+  final void Function({String? initialCertType, String? initialPropertyId}) onAdd;
   const _CertsTab({required this.onAdd});
 
   @override
@@ -240,8 +241,8 @@ class _CertsTab extends ConsumerWidget {
       data: (groups) {
         if (groups.isEmpty) {
           return _EmptyState(
-            message: 'No active tenancies',
-            subtitle: 'Compliance certificates will appear here once you have an active tenancy.',
+            message: 'No properties added',
+            subtitle: 'Add a property to start tracking compliance certificates.',
             icon: Icons.verified_outlined,
             actionLabel: 'Add Certificate',
             onAction: () => onAdd(),
@@ -323,7 +324,7 @@ class _CertsTab extends ConsumerWidget {
                 group: group,
                 onUpload: (certType) => onAdd(
                   initialCertType: certType,
-                  initialTenancyId: group.tenancyId,
+                  initialPropertyId: group.propertyId,
                 ),
               ),
             )),
@@ -513,11 +514,11 @@ class _PropertyComplianceCard extends StatelessWidget {
 class _AddCertSheet extends ConsumerStatefulWidget {
   final VoidCallback onSaved;
   final String? initialCertType;
-  final String? initialTenancyId;
+  final String? initialPropertyId;
   const _AddCertSheet({
     required this.onSaved,
     this.initialCertType,
-    this.initialTenancyId,
+    this.initialPropertyId,
   });
 
   @override
@@ -527,8 +528,8 @@ class _AddCertSheet extends ConsumerStatefulWidget {
 class _AddCertSheetState extends ConsumerState<_AddCertSheet> {
   AbodePalette get p => AbodePalette.of(context);
 
-  late String? _tenancyId = widget.initialTenancyId;
-  late String  _certType  = widget.initialCertType ?? 'gas_safety';
+  late String? _propertyId = widget.initialPropertyId;
+  late String  _certType   = widget.initialCertType ?? 'gas_safety';
   DateTime _issuedDate = DateTime.now();
   DateTime _expiryDate = DateTime.now().add(const Duration(days: 365));
   final _issuedByCtrl = TextEditingController();
@@ -583,7 +584,7 @@ class _AddCertSheetState extends ConsumerState<_AddCertSheet> {
   @override
   Widget build(BuildContext context) {
     final p = AbodePalette.of(context);
-    final tenanciesAsync = ref.watch(landlordTenanciesProvider);
+    final propertiesAsync = ref.watch(landlordPropertiesProvider);
     final pad  = MediaQuery.of(context).viewInsets.bottom;
     final meta = _certMeta[_certType]!;
 
@@ -616,10 +617,10 @@ class _AddCertSheetState extends ConsumerState<_AddCertSheet> {
 
               _SectionLabel('Property'),
               const SizedBox(height: 8),
-              _TenancyDropdown(
-                  tenanciesAsync: tenanciesAsync,
-                  value: _tenancyId,
-                  onChanged: (v) => setState(() => _tenancyId = v)),
+              _PropertyDropdown(
+                  propertiesAsync: propertiesAsync,
+                  value: _propertyId,
+                  onChanged: (v) => setState(() => _propertyId = v)),
               const SizedBox(height: 16),
 
               _SectionLabel('Certificate type'),
@@ -812,7 +813,7 @@ class _AddCertSheetState extends ConsumerState<_AddCertSheet> {
   }
 
   Future<void> _save() async {
-    if (_tenancyId == null) {
+    if (_propertyId == null) {
       _snack('Please select a property', _amber);
       return;
     }
@@ -849,8 +850,17 @@ class _AddCertSheetState extends ConsumerState<_AddCertSheet> {
       return;
     }
 
+    // Determine whether to save against tenancy or standalone property
+    const activeStatuses = ['active', 'pending', 'expiring_soon', 'holding_over', 'periodic'];
+    final props = ref.read(landlordPropertiesProvider).valueOrNull ?? [];
+    final prop = props.where((p) => p.id == _propertyId).firstOrNull;
+    final activeTenancy = prop?.tenancies
+        .where((t) => activeStatuses.contains(t.status))
+        .firstOrNull;
+
     final ok = await ref.read(addCertProvider.notifier).add(
-          tenancyId: _tenancyId!,
+          tenancyId: activeTenancy?.id,
+          propertyId: _propertyId,
           certType: _certType,
           issuedDate: _issuedDate,
           expiryDate: _expiryDate,
@@ -2311,6 +2321,59 @@ class _ResponseButton extends StatelessWidget {
           ),
         ),
       );
+}
+
+// Property dropdown — shows all properties (including vacant ones)
+class _PropertyDropdown extends StatelessWidget {
+  final AsyncValue<List<PropertyRecord>> propertiesAsync;
+  final String? value;
+  final ValueChanged<String?> onChanged;
+  const _PropertyDropdown({
+    required this.propertiesAsync,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = AbodePalette.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      decoration: BoxDecoration(
+        color: pal.card,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: pal.border),
+      ),
+      child: propertiesAsync.when(
+        loading: () => const SizedBox(
+            height: 40,
+            child: Center(
+                child: CircularProgressIndicator(
+                    color: _accent, strokeWidth: 2))),
+        error: (_, __) => const SizedBox(height: 40),
+        data: (props) => DropdownButtonHideUnderline(
+          child: DropdownButton<String>(
+            value: value,
+            hint: Text('Select property…',
+                style: TextStyle(color: pal.muted, fontSize: 14)),
+            dropdownColor: pal.surface,
+            style: TextStyle(color: pal.text, fontSize: 14),
+            isExpanded: true,
+            items: props.map((prop) {
+              final label = prop.isVacant
+                  ? '${prop.displayAddress} (vacant)'
+                  : prop.displayAddress;
+              return DropdownMenuItem<String>(
+                value: prop.id,
+                child: Text(label, overflow: TextOverflow.ellipsis),
+              );
+            }).toList(),
+            onChanged: onChanged,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _TenancyDropdown extends StatelessWidget {
