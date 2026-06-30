@@ -1248,10 +1248,29 @@ class _ReferencingBlockState extends State<_ReferencingBlock> {
 
   String get _refStatus => t.referencingStatus;
 
-  // Referencing is advisory, not a gate — landlord can accept at any point.
-  // When referencing hasn't passed we show a caution note, not a disabled button.
+  // TODO(referencing): This block is a temporary workaround while Canopy/Goodlord
+  // referencing integration is not yet live. Once referencing is wired up, restore
+  // the gate so landlords cannot accept until referencing has passed or is conditional.
+  // Tracking: https://github.com/abodehq/abode/issues/TBD
   bool get _referencingDone =>
       _refStatus == 'passed' || _refStatus == 'conditional';
+
+  Future<void> _confirmAndAccept() async {
+    final confirmed = await showAbodeConfirmDialog(
+      context,
+      title: _referencingDone ? 'Accept this tenant?' : 'Accept without referencing?',
+      body: _referencingDone
+          ? 'This will create an active tenancy. The tenant will be notified.'
+          : 'Referencing has not been completed for this applicant. It is '
+            'recommended to run a credit and employment check before accepting. '
+            'Do you still want to accept?',
+      confirmLabel: 'Accept',
+      icon: _referencingDone
+          ? Icons.check_circle_outline_rounded
+          : Icons.warning_amber_rounded,
+    );
+    if (confirmed == true) await widget.onAccept();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1262,6 +1281,7 @@ class _ReferencingBlockState extends State<_ReferencingBlock> {
       const SizedBox(height: 16),
 
       // ── Referencing advisory note (shown when not yet passed) ────────
+      // TODO(referencing): Remove this note once referencing is live and the gate is restored.
       if (!_referencingDone) ...[
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -1286,7 +1306,7 @@ class _ReferencingBlockState extends State<_ReferencingBlock> {
       SizedBox(
         width: double.infinity,
         child: GestureDetector(
-          onTap: busy ? null : widget.onAccept,
+          onTap: busy ? null : _confirmAndAccept,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
             padding: const EdgeInsets.symmetric(vertical: 15),
