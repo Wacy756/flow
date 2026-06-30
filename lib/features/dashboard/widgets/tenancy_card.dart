@@ -1247,43 +1247,63 @@ class _ReferencingBlockState extends State<_ReferencingBlock> {
   Tenancy get t => widget.tenancy;
 
   String get _refStatus => t.referencingStatus;
-  bool get _canAccept =>
+
+  // Referencing is advisory, not a gate — landlord can accept at any point.
+  // When referencing hasn't passed we show a caution note, not a disabled button.
+  bool get _referencingDone =>
       _refStatus == 'passed' || _refStatus == 'conditional';
 
   @override
   Widget build(BuildContext context) {
+    final busy = widget.accepting || widget.declining;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       // ── Referencing status card ──────────────────────────────────────
       _buildReferencingCard(),
       const SizedBox(height: 16),
 
-      // ── Accept (only enabled after referencing passes) ───────────────
+      // ── Referencing advisory note (shown when not yet passed) ────────
+      if (!_referencingDone) ...[
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: p.amber.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: p.amber.withValues(alpha: 0.3)),
+          ),
+          child: Row(children: [
+            Icon(Icons.info_outline_rounded, size: 14, color: p.amber),
+            const SizedBox(width: 8),
+            Expanded(child: Text(
+              'Referencing not complete — you can still accept, but it is recommended to reference tenants first.',
+              style: TextStyle(color: p.amber, fontSize: 12, height: 1.4),
+            )),
+          ]),
+        ),
+        const SizedBox(height: 12),
+      ],
+
+      // ── Accept ───────────────────────────────────────────────────────
       SizedBox(
         width: double.infinity,
         child: GestureDetector(
-          onTap: (widget.accepting || widget.declining || !_canAccept)
-              ? null
-              : widget.onAccept,
+          onTap: busy ? null : widget.onAccept,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
             padding: const EdgeInsets.symmetric(vertical: 15),
             decoration: BoxDecoration(
-              color: _canAccept && !widget.accepting && !widget.declining
-                  ? p.green
-                  : p.border,
+              color: busy ? p.border : p.green,
               borderRadius: BorderRadius.circular(14),
-              boxShadow: _canAccept && !widget.accepting ? [
+              boxShadow: busy ? null : [
                 BoxShadow(color: p.green.withValues(alpha: 0.3), blurRadius: 16, offset: const Offset(0, 4)),
-              ] : null,
+              ],
             ),
             alignment: Alignment.center,
             child: widget.accepting
                 ? const SizedBox(width: 18, height: 18,
                     child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                : Text(
-                    _canAccept ? 'Accept Application' : 'Complete referencing to accept',
+                : const Text('Accept Application',
                     style: TextStyle(
-                      color: _canAccept ? Colors.white : p.muted,
+                      color: Colors.white,
                       fontSize: 15, fontWeight: FontWeight.w700,
                     )),
           ),

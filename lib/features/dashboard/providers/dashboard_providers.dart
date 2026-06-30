@@ -1220,11 +1220,14 @@ class LandlordOfferDecision extends _$LandlordOfferDecision {
   Future<bool> accept(String tenancyRowId, {DateTime? startDate}) async {
     state = const AsyncLoading();
     try {
-      await supabase.from('tenancies').update({
+      final updated = await supabase.from('tenancies').update({
         'status': 'active',
         'invited_email': null,
         if (startDate != null) 'start_date': startDate.toIso8601String(),
-      }).eq('id', tenancyRowId);
+      }).eq('id', tenancyRowId).select('id');
+      if ((updated as List).isEmpty) {
+        throw Exception('Could not accept — permission denied or tenancy not found.');
+      }
       ref.invalidate(landlordTenanciesProvider);
       ref.invalidate(landlordPropertiesProvider);
       state = const AsyncData(null);
