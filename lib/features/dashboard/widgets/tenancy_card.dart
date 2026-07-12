@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -7,8 +8,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/supabase/supabase_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/dialogs.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
 import '../providers/dashboard_providers.dart';
 import '../models/tenancy.dart';
+import '../models/rent_payment.dart';
 import '../screens/check_in_report_screen.dart';
 import 'end_tenancy_sheet.dart';
 import 'holding_deposit_sheet.dart';
@@ -167,11 +170,13 @@ class TenancyDetailPanel extends ConsumerWidget {
     final hasProtection = t.depositScheme != null && t.depositScheme!.isNotEmpty &&
         t.depositRef != null && t.depositRef!.isNotEmpty;
 
+    final payments = ref.watch(rentPaymentsProvider(t.tenancyId)).valueOrNull ?? [];
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
 
-        // ── Sub-address only (header already shows town + postcode) ───────
+        // ── Sub-address + spec chips ──────────────────────────────────────
         if (t.addressLine2?.isNotEmpty == true || t.addressLine3?.isNotEmpty == true) ...[
           Text(
             [
@@ -189,128 +194,146 @@ class TenancyDetailPanel extends ConsumerWidget {
           if (t.maxTenants   != null) _SpecChip(Icons.people_outline,    'Max ${t.maxTenants}'),
         ]),
 
-        const SizedBox(height: 16),
-        Divider(height: 1, color: p.border.withValues(alpha: 0.5)),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
 
         // ── Application review — first priority when pending ───────────────
         if (canUploadDocs && t.status == 'pending') ...[
           _ApplicationReviewSection(tenancy: t, ref: ref, p: p),
-          const SizedBox(height: 14),
-          Divider(height: 1, color: p.border.withValues(alpha: 0.5)),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
         ],
 
-        // ── Financials ────────────────────────────────────────────────────
-        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          // Monthly — dominant (no label, the number speaks)
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(
-              t.monthlyRent != null ? '£${t.monthlyRent!.toStringAsFixed(0)}' : '—',
-              style: TextStyle(color: p.green, fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -1.2)),
-            const SizedBox(height: 1),
-            Text('per month', style: TextStyle(color: p.muted, fontSize: 11)),
-          ]),
-          const SizedBox(width: 24),
-          // Secondary figures
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _FinanceLine(label: 'Annual',  value: t.monthlyRent != null ? '£${(t.monthlyRent! * 12).toStringAsFixed(0)}' : '—', p: p),
-            const SizedBox(height: 6),
-            _FinanceLine(label: 'Deposit', value: t.depositAmount != null ? '£${t.depositAmount!.toStringAsFixed(0)}' : '—', p: p),
-            if (t.weeklyRent != null) ...[
-              const SizedBox(height: 6),
-              _FinanceLine(label: 'Weekly', value: '£${t.weeklyRent!.toStringAsFixed(0)}', p: p),
-            ],
-          ]),
-        ]),
+        // ── Rent status card (hero) ───────────────────────────────────────
+        _RentStatusCard(
+          tenancy: t,
+          payments: payments,
+          p: p,
+          onViewLedger: () => showRentLedgerSheet(context, tenancy: tenancy),
+        ),
+        const SizedBox(height: 8),
 
-        // ── Deposit protection status (tappable → open deposit sheet) ────────
-        if ((t.depositAmount ?? 0) > 0) ...[
-          const SizedBox(height: 10),
-          GestureDetector(
-            onTap: canUploadDocs ? () => showRequestHoldingDepositSheet(context, tenancy: tenancy) : null,
-            child: _DepositProtectionRow(tenancy: t, p: p),
-          ),
+        // ── Direct Debit card ─────────────────────────────────────────────
+        if (canUploadDocs && t.status == 'active')
+          _DirectDebitCard(tenancy: t, p: p, ref: ref, context: context),
+
+        const SizedBox(height: 8),
+
+        // ── Metric grid (2×2) ─────────────────────────────────────────────
+        if (canUploadDocs) ...[
+          Row(children: [
+            Expanded(child: _MetricCard(
+              icon: Icons.assignment_outlined,
+              label: 'Inspection',
+              value: 'Check-in',
+              onTap: () => _launchInspection(context),
+              p: p,
+            )),
+            const SizedBox(width: 8),
+            Expanded(child: _MetricCard(
+              icon: Icons.verified_user_outlined,
+              label: 'Compliance',
+              value: 'Certs',
+              onTap: onViewCompliance ?? () {},
+              p: p,
+            )),
+          ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: _MetricCard(
+              icon: Icons.account_balance_outlined,
+              label: 'Deposit',
+              value: t.depositAmount != null ? '£${t.depositAmount!.toStringAsFixed(0)}' : '—',
+              badge: hasProtection ? null : '!',
+              badgeColor: const Color(0xFFF59E0B),
+              onTap: () => showRequestHoldingDepositSheet(context, tenancy: tenancy),
+              p: p,
+            )),
+            const SizedBox(width: 8),
+            Expanded(child: _MetricCard(
+              icon: Icons.manage_search_outlined,
+              label: 'Full details',
+              value: 'Tenancy',
+              onTap: () => showTenancyDetailsSheet(context, tenancy: tenancy),
+              p: p,
+            )),
+          ]),
+          const SizedBox(height: 12),
         ],
-
-        const SizedBox(height: 16),
-        Divider(height: 1, color: p.border.withValues(alpha: 0.5)),
-        const SizedBox(height: 14),
 
         // ── Dates ─────────────────────────────────────────────────────────
+        Divider(height: 1, color: p.border.withValues(alpha: 0.5)),
+        const SizedBox(height: 12),
         _DateRows(tenancy: t),
 
         // ── Tenants section (hidden when pending — application section covers it) ─
         if (!(canUploadDocs && t.status == 'pending')) ...[
-        const SizedBox(height: 14),
-        Divider(height: 1, color: p.border.withValues(alpha: 0.5)),
-        const SizedBox(height: 12),
-        Row(children: [
-          Text('Tenants', style: TextStyle(color: p.muted, fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.5)),
-          const Spacer(),
-          if (canUploadDocs)
+          const SizedBox(height: 4),
+          Divider(height: 1, color: p.border.withValues(alpha: 0.5)),
+          const SizedBox(height: 12),
+          Row(children: [
+            Text('Tenants', style: TextStyle(color: p.muted, fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 0.5)),
+            const Spacer(),
+            if (canUploadDocs)
+              GestureDetector(
+                onTap: () => showInviteTenantSheet(context, tenancy: tenancy),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: p.blue.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: p.blue.withValues(alpha: 0.25))),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.person_add_outlined, size: 11, color: p.blue),
+                    const SizedBox(width: 4),
+                    Text('Add', style: TextStyle(color: p.blue, fontSize: 11, fontWeight: FontWeight.w600)),
+                  ]),
+                ),
+              ),
+          ]),
+          const SizedBox(height: 8),
+          if (t.tenants.isNotEmpty)
+            ...t.tenants.map((tenant) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _TenantRow(tenant: tenant, tenancy: t),
+            ))
+          else if (t.invitedEmail != null)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: p.amber.withValues(alpha: 0.07),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: p.amber.withValues(alpha: 0.2))),
+              child: Row(children: [
+                Icon(Icons.schedule_rounded, size: 14, color: p.amber),
+                const SizedBox(width: 8),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Invite pending', style: TextStyle(color: p.amber, fontSize: 12, fontWeight: FontWeight.w600)),
+                  Text(t.invitedEmail!, style: TextStyle(color: p.muted, fontSize: 11)),
+                ])),
+              ]),
+            )
+          else
             GestureDetector(
               onTap: () => showInviteTenantSheet(context, tenancy: tenancy),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                 decoration: BoxDecoration(
-                  color: p.blue.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: p.blue.withValues(alpha: 0.25))),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.person_add_outlined, size: 11, color: p.blue),
-                  const SizedBox(width: 4),
-                  Text('Add', style: TextStyle(color: p.blue, fontSize: 11, fontWeight: FontWeight.w600)),
+                  color: p.card,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: p.border, width: 1),
+                  boxShadow: p.cardShadow),
+                child: Row(children: [
+                  Icon(Icons.person_add_outlined, size: 16, color: p.muted),
+                  const SizedBox(width: 10),
+                  Text('No tenant linked — tap to add',
+                    style: TextStyle(color: p.muted, fontSize: 13)),
+                  const Spacer(),
+                  Icon(Icons.chevron_right_rounded, size: 16, color: p.muted),
                 ]),
               ),
             ),
-        ]),
-        const SizedBox(height: 8),
-        if (t.tenants.isNotEmpty)
-          ...t.tenants.map((tenant) => Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: _TenantRow(tenant: tenant, tenancy: t),
-          ))
-        else if (t.invitedEmail != null)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: p.amber.withValues(alpha: 0.07),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: p.amber.withValues(alpha: 0.2))),
-            child: Row(children: [
-              Icon(Icons.schedule_rounded, size: 14, color: p.amber),
-              const SizedBox(width: 8),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Invite pending', style: TextStyle(color: p.amber, fontSize: 12, fontWeight: FontWeight.w600)),
-                Text(t.invitedEmail!, style: TextStyle(color: p.muted, fontSize: 11)),
-              ])),
-            ]),
-          )
-        else
-          GestureDetector(
-            onTap: () => showInviteTenantSheet(context, tenancy: tenancy),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              decoration: BoxDecoration(
-                color: p.card,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: p.border, width: 1),
-                boxShadow: p.cardShadow),
-              child: Row(children: [
-                Icon(Icons.person_add_outlined, size: 16, color: p.muted),
-                const SizedBox(width: 10),
-                Text('No tenant linked — tap to add',
-                  style: TextStyle(color: p.muted, fontSize: 13)),
-                const Spacer(),
-                Icon(Icons.chevron_right_rounded, size: 16, color: p.muted),
-              ]),
-            ),
-          ),
-
         ], // end tenants section guard
 
-        // ── RTR status row (always visible, tap to view/complete) ────────
+        // ── RTR status row ────────────────────────────────────────────────
         const SizedBox(height: 8),
         GestureDetector(
           onTap: () => _showRtrSheet(context),
@@ -342,10 +365,8 @@ class TenancyDetailPanel extends ConsumerWidget {
                           style: TextStyle(color: p.green, fontSize: 12, fontWeight: FontWeight.w600)),
                       if (t.rtrCheckDate != null) ...[
                         const SizedBox(width: 6),
-                        Text(
-                          '· ${_formatDate(t.rtrCheckDate!)}',
-                          style: TextStyle(color: p.muted, fontSize: 11),
-                        ),
+                        Text('· ${_formatDate(t.rtrCheckDate!)}',
+                          style: TextStyle(color: p.muted, fontSize: 11)),
                       ],
                     ])),
               Icon(Icons.chevron_right_rounded, size: 14,
@@ -354,7 +375,6 @@ class TenancyDetailPanel extends ConsumerWidget {
           ),
         ),
 
-        // RTR re-check due alert (time-limited leave >12 months ago)
         if (rtrRecheckDue) ...[
           const SizedBox(height: 6),
           Container(
@@ -362,56 +382,57 @@ class TenancyDetailPanel extends ConsumerWidget {
             decoration: BoxDecoration(
               color: const Color(0xFFF59E0B).withValues(alpha: 0.07),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: const Color(0xFFF59E0B).withValues(alpha: 0.25)),
+              border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.25)),
             ),
             child: Row(children: [
-              const Icon(Icons.refresh_rounded, size: 14,
-                color: Color(0xFFF59E0B)),
+              const Icon(Icons.refresh_rounded, size: 14, color: Color(0xFFF59E0B)),
               const SizedBox(width: 8),
-              const Expanded(
-                child: Text('Right to Rent re-check due',
-                  style: TextStyle(
-                    color: Color(0xFFF59E0B),
-                    fontSize: 12, fontWeight: FontWeight.w600)),
-              ),
+              const Expanded(child: Text('Right to Rent re-check due',
+                style: TextStyle(color: Color(0xFFF59E0B), fontSize: 12, fontWeight: FontWeight.w600))),
               Text('Check was ${DateTime.now().difference(t.rtrCheckDate!).inDays ~/ 30}mo ago',
-                style: const TextStyle(
-                  color: Color(0xFFF59E0B), fontSize: 10)),
+                style: const TextStyle(color: Color(0xFFF59E0B), fontSize: 10)),
             ]),
           ),
         ],
 
-        // ── Actions ───────────────────────────────────────────────────────
-        if (canUploadDocs) ...[
-          const SizedBox(height: 14),
+        // ── Danger zone — serve notice / end tenancy ──────────────────────
+        if (canUploadDocs && (t.status == 'active' || t.status == 'notice_given')) ...[
+          const SizedBox(height: 16),
           Divider(height: 1, color: p.border.withValues(alpha: 0.5)),
-          const SizedBox(height: 4),
-
-          _ActionRow(icon: Icons.assignment_outlined,    label: 'Inspection',  subtitle: 'Check-in report', onTap: () => _launchInspection(context)),
-          _ActionRow(icon: Icons.payments_outlined,      label: 'Rent Ledger', subtitle: 'Payment history', onTap: () => showRentLedgerSheet(context, tenancy: tenancy)),
-          _ActionRow(
-            icon: Icons.account_balance_outlined,
-            label: 'Deposit',
-            subtitle: hasProtection
-                ? 'Protected · ${t.depositScheme!.toUpperCase()}'
-                : 'Not yet protected',
-            subtitleColor: hasProtection ? null : const Color(0xFFF59E0B),
-            onTap: () => showRequestHoldingDepositSheet(context, tenancy: tenancy),
-          ),
-          _ActionRow(icon: Icons.manage_search_outlined, label: 'Full Details', onTap: () => showTenancyDetailsSheet(context, tenancy: tenancy)),
-          if (onViewCompliance != null)
-            _ActionRow(icon: Icons.verified_user_outlined, label: 'Compliance', onTap: onViewCompliance!),
-
-          if (tenancy.status == 'active' || tenancy.status == 'notice_given') ...[
-            const SizedBox(height: 4),
-            Divider(height: 1, color: p.border.withValues(alpha: 0.5)),
-            const SizedBox(height: 4),
-            _ActionRow(icon: Icons.gavel_rounded,          label: 'Serve Notice', onTap: () => showServeNoticeSheet(context, tenancy: tenancy),  accent: const Color(0xFFF59E0B)),
-            _ActionRow(icon: Icons.meeting_room_outlined,  label: 'End Tenancy',  onTap: () => showEndTenancySheet(context, tenancy: tenancy),   accent: const Color(0xFFEF4444)),
-          ],
-
-          const SizedBox(height: 4),
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(child: GestureDetector(
+              onTap: () => showServeNoticeSheet(context, tenancy: tenancy),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF59E0B).withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.25))),
+                child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(Icons.gavel_rounded, size: 13, color: Color(0xFFF59E0B)),
+                  SizedBox(width: 6),
+                  Text('Serve notice', style: TextStyle(color: Color(0xFFF59E0B), fontSize: 12, fontWeight: FontWeight.w500)),
+                ]),
+              ),
+            )),
+            const SizedBox(width: 8),
+            Expanded(child: GestureDetector(
+              onTap: () => showEndTenancySheet(context, tenancy: tenancy),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEF4444).withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFEF4444).withValues(alpha: 0.25))),
+                child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(Icons.meeting_room_outlined, size: 13, color: Color(0xFFEF4444)),
+                  SizedBox(width: 6),
+                  Text('End tenancy', style: TextStyle(color: Color(0xFFEF4444), fontSize: 12, fontWeight: FontWeight.w500)),
+                ]),
+              ),
+            )),
+          ]),
         ],
 
         // ── Delete ────────────────────────────────────────────────────────
@@ -460,92 +481,309 @@ class TenancyDetailPanel extends ConsumerWidget {
       s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 }
 
-// ─── Finance line ─────────────────────────────────────────────────────────────
-class _FinanceLine extends StatelessWidget {
-  final String label, value;
-  final AbodePalette p;
-  const _FinanceLine({required this.label, required this.value, required this.p});
-
-  @override
-  Widget build(BuildContext context) => Row(children: [
-    Text('$label  ', style: TextStyle(color: p.muted, fontSize: 12)),
-    Text(value, style: TextStyle(color: p.sub, fontSize: 12, fontWeight: FontWeight.w600)),
-  ]);
-}
-
-// ─── Deposit protection status row ───────────────────────────────────────────
-class _DepositProtectionRow extends StatelessWidget {
+// ─── Rent status card (hero) ──────────────────────────────────────────────────
+class _RentStatusCard extends StatelessWidget {
   final Tenancy tenancy;
+  final List<RentPayment> payments;
   final AbodePalette p;
-  const _DepositProtectionRow({required this.tenancy, required this.p});
+  final VoidCallback onViewLedger;
+  const _RentStatusCard({required this.tenancy, required this.payments, required this.p, required this.onViewLedger});
 
   @override
   Widget build(BuildContext context) {
-    final scheme = tenancy.depositScheme;
-    final ref    = tenancy.depositRef;
-    // Deposit is only considered protected when scheme AND reference are both provided
-    final hasProtection = scheme != null && scheme.isNotEmpty &&
-                          ref != null && ref.isNotEmpty;
+    final now = DateTime.now();
 
-    return Row(children: [
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: (hasProtection ? p.green : p.amber).withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: (hasProtection ? p.green : p.amber).withValues(alpha: 0.25))),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(
-            hasProtection ? Icons.shield_outlined : Icons.warning_amber_rounded,
-            size: 11,
-            color: hasProtection ? p.green : p.amber),
-          const SizedBox(width: 4),
-          Text(
-            hasProtection
-              ? 'Protected · ${scheme!.toUpperCase()} · $ref'
-              : 'Deposit not yet protected',
-            style: TextStyle(
-              color: hasProtection ? p.green : p.amber,
-              fontSize: 11,
-              fontWeight: FontWeight.w600)),
-        ]),
-      ),
-    ]);
-  }
-}
+    // Total arrears across all overdue unpaid payments
+    final arrears = payments
+        .where((r) => r.isOverdue && !r.isPaid)
+        .fold(0.0, (sum, r) => sum + r.balance);
 
-// ─── Unprotected deposit warning ─────────────────────────────────────────────
-class _UnprotectedDepositBanner extends StatelessWidget {
-  final Tenancy tenancy;
-  final AbodePalette p;
-  const _UnprotectedDepositBanner({required this.tenancy, required this.p});
+    // Most relevant payment: first unpaid, or most recent paid if all paid
+    final unpaid = payments.where((r) => !r.isPaid).toList()
+      ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
+    final current = unpaid.isNotEmpty
+        ? unpaid.first
+        : (payments.isNotEmpty ? payments.first : null);
 
-  @override
-  Widget build(BuildContext context) {
-    final depositStr = tenancy.depositAmount != null
-        ? '£${tenancy.depositAmount!.toStringAsFixed(0)}'
-        : 'the deposit';
+    // Determine state
+    final String stateLabel;
+    final Color stateColor;
+    final String headline;
+    final String subline;
+
+    if (current == null) {
+      // No payments generated yet
+      stateLabel = 'NO SCHEDULE';
+      stateColor = p.muted;
+      headline = tenancy.monthlyRent != null
+          ? '£${tenancy.monthlyRent!.toStringAsFixed(0)}/month'
+          : 'No rent schedule';
+      subline = 'Generate a payment schedule to track rent';
+    } else if (current.isPaid) {
+      stateLabel = 'PAID';
+      stateColor = p.green;
+      headline = '${current.monthLabel} rent received';
+      subline = '£${current.amountPaid.toStringAsFixed(0)} · ${current.paidAt != null ? _fmt(current.paidAt!) : "paid"}';
+    } else if (current.isCollecting) {
+      stateLabel = 'COLLECTING';
+      stateColor = const Color(0xFF3B82F6);
+      headline = '${current.monthLabel} rent in progress';
+      subline = '£${current.amountDue.toStringAsFixed(0)} · Direct Debit submitted';
+    } else if (current.dueDate.isBefore(now)) {
+      final daysLate = now.difference(current.dueDate).inDays;
+      stateLabel = 'OVERDUE';
+      stateColor = p.red;
+      headline = '${current.monthLabel} rent overdue';
+      subline = '£${current.amountDue.toStringAsFixed(0)} · ${daysLate == 1 ? "1 day" : "$daysLate days"} late';
+    } else {
+      final daysUntil = current.dueDate.difference(now).inDays;
+      stateLabel = 'DUE';
+      stateColor = p.amber;
+      headline = '${current.monthLabel} rent due';
+      subline = '£${current.amountDue.toStringAsFixed(0)} · ${daysUntil == 0 ? "today" : "in $daysUntil day${daysUntil == 1 ? "" : "s"}"}';
+    }
+
     return GestureDetector(
-      onTap: () => showTenancyDetailsSheet(context, tenancy: tenancy),
+      onTap: onViewLedger,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
         decoration: BoxDecoration(
-          color: p.amber.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: p.amber.withValues(alpha: 0.3)),
+          color: stateColor.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: stateColor.withValues(alpha: 0.3)),
         ),
-        child: Row(children: [
-          Icon(Icons.warning_amber_rounded, size: 14, color: p.amber),
-          const SizedBox(width: 8),
-          Expanded(child: Text(
-            'Deposit of $depositStr not yet protected. Legally required within 30 days.',
-            style: TextStyle(color: p.amber, fontSize: 11, fontWeight: FontWeight.w500, height: 1.3),
-          )),
-          Icon(Icons.arrow_forward_ios_rounded, size: 11, color: p.amber),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Container(
+                  width: 7, height: 7,
+                  decoration: BoxDecoration(color: stateColor, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 6),
+                Text(stateLabel,
+                  style: TextStyle(color: stateColor, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.5)),
+                const Spacer(),
+                Text('RENT', style: TextStyle(color: p.muted, fontSize: 10, fontWeight: FontWeight.w600, letterSpacing: 0.5)),
+              ]),
+              const SizedBox(height: 8),
+              Text(headline, style: TextStyle(color: p.text, fontSize: 14, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 2),
+              Text(subline, style: TextStyle(color: p.muted, fontSize: 12)),
+              // Arrears banner
+              if (arrears > 0) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: p.red.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: p.red.withValues(alpha: 0.25)),
+                  ),
+                  child: Row(children: [
+                    Icon(Icons.warning_amber_rounded, size: 13, color: p.red),
+                    const SizedBox(width: 6),
+                    Text('£${arrears.toStringAsFixed(0)} total in arrears',
+                      style: TextStyle(color: p.red, fontSize: 12, fontWeight: FontWeight.w600)),
+                  ]),
+                ),
+              ],
+            ]),
+          ),
+          Container(
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: stateColor.withValues(alpha: 0.2))),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Row(children: [
+              Text('View full ledger', style: TextStyle(color: p.muted, fontSize: 12)),
+              const Spacer(),
+              Icon(Icons.arrow_forward_ios_rounded, size: 11, color: p.muted),
+            ]),
+          ),
         ]),
       ),
     );
   }
+
+  String _fmt(DateTime d) {
+    const m = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return '${d.day} ${m[d.month - 1]}';
+  }
+}
+
+// ─── Direct Debit card ────────────────────────────────────────────────────────
+class _DirectDebitCard extends StatefulWidget {
+  final Tenancy tenancy;
+  final AbodePalette p;
+  final WidgetRef ref;
+  final BuildContext context;
+  const _DirectDebitCard({required this.tenancy, required this.p, required this.ref, required this.context});
+
+  @override
+  State<_DirectDebitCard> createState() => _DirectDebitCardState();
+}
+
+class _DirectDebitCardState extends State<_DirectDebitCard> {
+  bool _loading = false;
+
+  AbodePalette get p => widget.p;
+  Tenancy get t => widget.tenancy;
+
+  Future<void> _setupDD() async {
+    setState(() => _loading = true);
+    final url = await widget.ref.read(setupDirectDebitProvider.notifier).setup(t.tenancyId);
+    if (!mounted) return;
+    setState(() => _loading = false);
+    if (url == null) {
+      final err = widget.ref.read(setupDirectDebitProvider).error;
+      if (err != null) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Direct Debit setup failed: $err'),
+          backgroundColor: Colors.red.shade700,
+          duration: const Duration(seconds: 8),
+        ));
+      }
+      return;
+    }
+    final uri = Uri.parse(url);
+    if (kIsWeb) {
+      // Same-tab navigation: immune to popup blockers, and GoCardless
+      // redirects back to /dd-complete or /dashboard when done.
+      await launchUrl(uri, webOnlyWindowName: '_self');
+    } else if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = t.gcMandateStatus;
+    final isActive = status == 'active';
+    final isPending = status == 'pending_customer_approval' || status == 'submitted';
+    final isFailed = status == 'failed' || status == 'cancelled' || status == 'expired';
+
+    final Color color;
+    final IconData icon;
+    final String title;
+    final String subtitle;
+    if (isActive) {
+      color = p.green;
+      icon = Icons.autorenew_rounded;
+      title = 'Direct Debit active';
+      subtitle = 'Rent collected automatically on due date';
+    } else if (isPending) {
+      color = const Color(0xFF3B82F6);
+      icon = Icons.hourglass_top_rounded;
+      title = 'Awaiting tenant authorisation';
+      subtitle = 'Tenant needs to complete the GoCardless setup';
+    } else if (isFailed) {
+      color = p.red;
+      icon = Icons.error_outline_rounded;
+      title = 'Direct Debit ${status ?? "failed"}';
+      subtitle = 'Mandate was cancelled or expired — set up again';
+    } else {
+      color = p.amber;
+      icon = Icons.autorenew_rounded;
+      title = 'Direct Debit not set up';
+      subtitle = 'Invite tenant to authorise automated rent collection';
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: 10),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 2),
+          Text(subtitle, style: TextStyle(color: p.muted, fontSize: 11)),
+          if (!isActive && !isPending) ...[
+            const SizedBox(height: 10),
+            GestureDetector(
+              onTap: _loading ? null : _setupDD,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: _loading
+                    ? const SizedBox(width: 14, height: 14,
+                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                    : const Row(mainAxisSize: MainAxisSize.min, children: [
+                        Text('Set up Direct Debit',
+                          style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                        SizedBox(width: 6),
+                        Icon(Icons.arrow_forward_rounded, size: 12, color: Colors.white),
+                      ]),
+              ),
+            ),
+          ],
+        ])),
+      ]),
+    );
+  }
+}
+
+// ─── Metric card (2×2 grid) ───────────────────────────────────────────────────
+class _MetricCard extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+  final String? badge;
+  final Color? badgeColor;
+  final VoidCallback onTap;
+  final AbodePalette p;
+  const _MetricCard({required this.icon, required this.label, required this.value, required this.onTap, required this.p, this.badge, this.badgeColor});
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: onTap,
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      decoration: BoxDecoration(
+        color: p.card,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: p.border),
+        boxShadow: p.cardShadow,
+      ),
+      child: Row(children: [
+        Container(
+          width: 28, height: 28,
+          decoration: BoxDecoration(
+            color: p.surface,
+            borderRadius: BorderRadius.circular(7),
+          ),
+          child: Stack(children: [
+            Center(child: Icon(icon, size: 14, color: p.muted)),
+            if (badge != null)
+              Positioned(right: 0, top: 0, child: Container(
+                width: 10, height: 10,
+                decoration: BoxDecoration(
+                  color: badgeColor ?? p.amber,
+                  shape: BoxShape.circle,
+                ),
+                child: Center(child: Text(badge!,
+                  style: const TextStyle(color: Colors.white, fontSize: 7, fontWeight: FontWeight.w900))),
+              )),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: TextStyle(color: p.muted, fontSize: 10, fontWeight: FontWeight.w500)),
+          Text(value, style: TextStyle(color: p.sub, fontSize: 12, fontWeight: FontWeight.w600),
+            maxLines: 1, overflow: TextOverflow.ellipsis),
+        ])),
+        Icon(Icons.chevron_right_rounded, size: 13, color: p.border),
+      ]),
+    ),
+  );
 }
 
 // ─── Date rows ────────────────────────────────────────────────────────────────
@@ -616,7 +854,7 @@ class _TenantRow extends StatelessWidget {
 
     return GestureDetector(
       onTap: tenancy != null
-          ? () => showModalBottomSheet(
+          ? () => showAdaptiveSheet(
               context: context,
               isScrollControlled: true,
               backgroundColor: Colors.transparent,
@@ -924,56 +1162,6 @@ class _DetailRow extends StatelessWidget {
   ]);
 }
 
-// ─── Action row ───────────────────────────────────────────────────────────────
-class _ActionRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String? subtitle;
-  final Color? subtitleColor;
-  final VoidCallback onTap;
-  final Color? accent;
-  const _ActionRow({required this.icon, required this.label, required this.onTap, this.subtitle, this.subtitleColor, this.accent});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = AbodePalette.of(context);
-    final fg = accent ?? p.sub;
-    final isDestructive = accent != null;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 13),
-        decoration: isDestructive
-            ? BoxDecoration(border: Border(left: BorderSide(color: fg.withValues(alpha: 0.5), width: 2)))
-            : null,
-        child: Row(children: [
-          if (isDestructive) const SizedBox(width: 10),
-          Container(
-            width: 30, height: 30,
-            decoration: BoxDecoration(
-              color: fg.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(icon, size: 15, color: fg),
-          ),
-          const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: TextStyle(color: fg, fontSize: 14, fontWeight: FontWeight.w500)),
-            if (subtitle != null)
-              Text(subtitle!, style: TextStyle(
-                color: subtitleColor ?? p.muted,
-                fontSize: 11,
-                fontWeight: subtitleColor != null ? FontWeight.w600 : FontWeight.w400,
-              )),
-          ])),
-          Icon(Icons.chevron_right_rounded, size: 16, color: fg.withValues(alpha: 0.5)),
-        ]),
-      ),
-    );
-  }
-}
-
 // ─── Spec chip ────────────────────────────────────────────────────────────────
 class _SpecChip extends StatelessWidget {
   final IconData icon;
@@ -1051,7 +1239,7 @@ class _ApplicationReviewSection extends StatelessWidget {
   }
 
   void _showApplicationSheet(BuildContext context) {
-    showModalBottomSheet(
+    showAdaptiveSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,

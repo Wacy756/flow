@@ -1,0 +1,4 @@
+# SPA fallback: with clean (path) URLs, every route must serve index.html so
+# deep links like /contractors load the Flutter app instead of 404ing.
+# Cloudflare Pages / Netlify honour this file (copied into build/web on build).
+/*    /index.html    200

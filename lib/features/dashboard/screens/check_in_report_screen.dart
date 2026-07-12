@@ -1,12 +1,15 @@
 import 'dart:math';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_stripe/flutter_stripe.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions;
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/widgets/abode_date_picker.dart';
 import '../../../core/widgets/adaptive_sheet.dart';
 import '../../../core/widgets/tap_captcha.dart';
 import '../../../core/services/pdf_service.dart';
@@ -2113,17 +2116,35 @@ class _PartnerBookingScreenState extends State<_PartnerBookingScreen> {
     setState(() => _sending = true);
     try {
       final pd = _preferredDate;
+      final bookingBody = {
+        'partner':       widget.partner,
+        'propertyId':    widget.tenancy.propertyId,
+        'accessMethod':  _accessMethodKey,
+        'preferredDate': pd != null
+            ? '${pd.year}-${pd.month.toString().padLeft(2, '0')}-${pd.day.toString().padLeft(2, '0')}'
+            : null,
+        'notes': _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
+      };
+
+      if (kIsWeb) {
+        // Stripe's PaymentSheet has no web implementation — use a hosted
+        // Checkout redirect instead. The page navigates away to Stripe and
+        // returns to the dashboard on success/cancel.
+        final response = await supabase.functions.invoke(
+          'create-payment-intent',
+          body: {...bookingBody, 'checkout': true, 'returnUrl': Uri.base.origin},
+        );
+        final url = response.data?['url'] as String?;
+        if (url == null) {
+          throw Exception('Payment setup failed — please try again.');
+        }
+        await launchUrl(Uri.parse(url), webOnlyWindowName: '_self');
+        return;
+      }
+
       final response = await supabase.functions.invoke(
         'create-payment-intent',
-        body: {
-          'partner':       widget.partner,
-          'propertyId':    widget.tenancy.propertyId,
-          'accessMethod':  _accessMethodKey,
-          'preferredDate': pd != null
-              ? '${pd.year}-${pd.month.toString().padLeft(2, '0')}-${pd.day.toString().padLeft(2, '0')}'
-              : null,
-          'notes': _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
-        },
+        body: bookingBody,
       );
 
       final clientSecret = response.data?['clientSecret'] as String?;
@@ -2283,8 +2304,8 @@ class _PartnerBookingScreenState extends State<_PartnerBookingScreen> {
       const SizedBox(height: 8),
       GestureDetector(
         onTap: () async {
-          final date = await showDatePicker(
-            context: context,
+          final date = await showAbodeDatePicker(
+            context,
             initialDate: DateTime.now().add(const Duration(days: 2)),
             firstDate: DateTime.now(),
             lastDate: DateTime.now().add(const Duration(days: 90)),
@@ -2434,18 +2455,46 @@ class _ShareLinkSheet extends StatefulWidget {
 
 class _ShareLinkSheetState extends State<_ShareLinkSheet> {
   AbodePalette get p => AbodePalette.of(context);
-  bool _copied = false;
-  bool _saving = true;
-  String? _link;
-  String? _error;
+
+  bool _loading = true;
+  bool _generating = false;
+  String? _generateError;
+  // Tokens ordered newest first: {token, expires_at, used_at, report_storage_path}
+  List<Map<String, dynamic>> _tokens = [];
+  // Per-token copy state
+  final Map<String, bool> _copied = {};
 
   @override
   void initState() {
     super.initState();
-    _generateAndSave();
+    _load();
   }
 
-  Future<void> _generateAndSave() async {
+  Future<void> _load() async {
+    try {
+      final rows = await supabase
+          .from('check_in_tokens')
+          .select('token, expires_at, used_at, report_storage_path, created_at')
+          .eq('property_id', widget.tenancy.propertyId ?? '')
+          .eq('landlord_id', supabase.auth.currentUser!.id)
+          .order('created_at', ascending: false);
+
+      if (!mounted) return;
+      setState(() {
+        _tokens = List<Map<String, dynamic>>.from(rows as List);
+        _loading = false;
+      });
+
+      // Auto-generate first link if none exist yet
+      if (_tokens.isEmpty) _generateNew();
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _generateNew() async {
+    if (_generating) return;
+    setState(() { _generating = true; _generateError = null; });
     try {
       const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
       final rand = Random.secure();
@@ -2458,27 +2507,54 @@ class _ShareLinkSheetState extends State<_ShareLinkSheet> {
         'landlord_id': supabase.auth.currentUser!.id,
       });
 
-      if (mounted) setState(() {
-        _link = 'https://app.useabode.co.uk/inspect/$token';
-        _saving = false;
+      if (!mounted) return;
+      setState(() {
+        _tokens.insert(0, {
+          'token': token,
+          'expires_at': DateTime.now().add(const Duration(days: 7)).toIso8601String(),
+          'used_at': null,
+          'report_storage_path': null,
+        });
+        _generating = false;
       });
     } catch (e) {
-      if (mounted) setState(() { _error = e.toString(); _saving = false; });
+      if (mounted) setState(() { _generateError = e.toString(); _generating = false; });
     }
   }
 
-  Future<void> _copy() async {
-    if (_link == null) return;
-    await Clipboard.setData(ClipboardData(text: _link!));
-    setState(() => _copied = true);
+  Future<void> _copy(String token) async {
+    final link = 'https://app.useabode.co.uk/inspect/$token';
+    await Clipboard.setData(ClipboardData(text: link));
+    setState(() => _copied[token] = true);
     await Future.delayed(const Duration(seconds: 2));
-    if (mounted) setState(() => _copied = false);
+    if (mounted) setState(() => _copied[token] = false);
+  }
+
+  String _statusLabel(Map<String, dynamic> t) {
+    if (t['report_storage_path'] != null) return 'Complete';
+    if (t['used_at'] != null) return 'In progress';
+    final exp = DateTime.tryParse(t['expires_at'] ?? '');
+    if (exp != null && exp.isBefore(DateTime.now())) return 'Expired';
+    return 'Active';
+  }
+
+  Color _statusColor(Map<String, dynamic> t) {
+    if (t['report_storage_path'] != null) return const Color(0xFF22C55E);
+    if (t['used_at'] != null) return const Color(0xFF3B82F6);
+    final exp = DateTime.tryParse(t['expires_at'] ?? '');
+    if (exp != null && exp.isBefore(DateTime.now())) return const Color(0xFF888888);
+    return const Color(0xFF22C55E);
+  }
+
+  bool _isActive(Map<String, dynamic> t) {
+    final exp = DateTime.tryParse(t['expires_at'] ?? '');
+    return exp != null && exp.isAfter(DateTime.now());
   }
 
   @override
   Widget build(BuildContext context) => DraggableScrollableSheet(
-    initialChildSize: 0.75,
-    maxChildSize: 0.92,
+    initialChildSize: 0.82,
+    maxChildSize: 0.95,
     minChildSize: 0.4,
     builder: (_, sc) => Container(
       decoration: BoxDecoration(
@@ -2494,6 +2570,7 @@ class _ShareLinkSheetState extends State<_ShareLinkSheet> {
                 color: p.border, borderRadius: BorderRadius.circular(2)),
           ),
         ),
+        // Header
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
           child: Row(children: [
@@ -2502,15 +2579,13 @@ class _ShareLinkSheetState extends State<_ShareLinkSheet> {
               decoration: BoxDecoration(
                 color: const Color(0xFF22C55E).withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(12)),
-              child: const Icon(Icons.share_outlined,
-                  color: Color(0xFF22C55E), size: 22),
+              child: const Icon(Icons.share_outlined, color: Color(0xFF22C55E), size: 22),
             ),
             const SizedBox(width: 14),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Shareable check-in link',
-                style: TextStyle(
-                  color: p.text, fontSize: 18,
-                  fontWeight: FontWeight.w800, letterSpacing: -0.4)),
+              Text('Check-in links',
+                style: TextStyle(color: p.text, fontSize: 18,
+                    fontWeight: FontWeight.w800, letterSpacing: -0.4)),
               Text(widget.tenancy.shortAddress,
                   style: TextStyle(color: p.sub, fontSize: 12)),
             ])),
@@ -2526,132 +2601,161 @@ class _ShareLinkSheetState extends State<_ShareLinkSheet> {
             ),
           ]),
         ),
+
         Expanded(child: ListView(
           controller: sc,
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
           children: [
-            // Link card
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: p.card,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: _error != null
-                      ? const Color(0xFFEF4444).withValues(alpha: 0.35)
-                      : p.border)),
-              child: _saving
-                  ? const Center(
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 8),
-                        child: SizedBox(
-                          width: 20, height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2)),
-                      ))
-                  : _error != null
-                      ? Row(children: [
-                          const Icon(Icons.error_outline,
-                              color: Color(0xFFEF4444), size: 16),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text(
-                            'Failed to create link — tap to retry',
-                            style: const TextStyle(
-                                color: Color(0xFFEF4444), fontSize: 12),
-                          )),
-                          GestureDetector(
-                            onTap: () {
-                              setState(() { _error = null; _saving = true; });
-                              _generateAndSave();
-                            },
-                            child: const Icon(Icons.refresh_rounded,
-                                color: Color(0xFF3B82F6), size: 18),
+
+            if (_loading)
+              const Center(child: Padding(
+                padding: EdgeInsets.symmetric(vertical: 32),
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ))
+            else ...[
+
+              // ── Token list ──
+              if (_tokens.isNotEmpty) ...[
+                Text('Your links',
+                    style: TextStyle(color: p.sub, fontSize: 11,
+                        fontWeight: FontWeight.w700, letterSpacing: 0.4)),
+                const SizedBox(height: 10),
+                ..._tokens.map((t) {
+                  final token = t['token'] as String;
+                  final status = _statusLabel(t);
+                  final statusColor = _statusColor(t);
+                  final active = _isActive(t);
+                  final link = 'https://app.useabode.co.uk/inspect/$token';
+                  final isCopied = _copied[token] == true;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: p.card,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: t['used_at'] != null
+                            ? statusColor.withValues(alpha: 0.25)
+                            : p.border)),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: statusColor.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(20)),
+                            child: Text(status, style: TextStyle(
+                              color: statusColor, fontSize: 10, fontWeight: FontWeight.w700)),
                           ),
-                        ])
-                      : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('Secure link',
-                              style: TextStyle(
-                                  color: p.sub, fontSize: 11, fontWeight: FontWeight.w600)),
-                          const SizedBox(height: 8),
-                          Row(children: [
-                            Expanded(child: Text(
-                              _link ?? '',
-                              style: TextStyle(color: p.blue, fontSize: 11),
-                              overflow: TextOverflow.ellipsis,
-                            )),
-                            const SizedBox(width: 10),
+                          const Spacer(),
+                          if (active)
                             GestureDetector(
-                              onTap: _copy,
+                              onTap: () => _copy(token),
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 150),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 7),
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                                 decoration: BoxDecoration(
-                                  color: _copied
+                                  color: isCopied
                                       ? const Color(0xFF22C55E).withValues(alpha: 0.1)
                                       : const Color(0xFF3B82F6).withValues(alpha: 0.1),
                                   borderRadius: BorderRadius.circular(8)),
                                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                                   Icon(
-                                    _copied ? Icons.check_rounded : Icons.copy_rounded,
-                                    size: 13,
-                                    color: _copied
+                                    isCopied ? Icons.check_rounded : Icons.copy_rounded,
+                                    size: 12,
+                                    color: isCopied
                                         ? const Color(0xFF22C55E)
                                         : const Color(0xFF3B82F6)),
                                   const SizedBox(width: 4),
-                                  Text(_copied ? 'Copied' : 'Copy',
+                                  Text(isCopied ? 'Copied' : 'Copy link',
                                     style: TextStyle(
-                                      color: _copied
+                                      color: isCopied
                                           ? const Color(0xFF22C55E)
                                           : const Color(0xFF3B82F6),
-                                      fontSize: 12, fontWeight: FontWeight.w700)),
+                                      fontSize: 11, fontWeight: FontWeight.w700)),
                                 ]),
                               ),
                             ),
-                          ]),
                         ]),
-            ),
-            const SizedBox(height: 12),
+                        const SizedBox(height: 8),
+                        Text(link,
+                          style: TextStyle(color: p.blue, fontSize: 11),
+                          overflow: TextOverflow.ellipsis),
+                        if (t['used_at'] != null) ...[
+                          const SizedBox(height: 6),
+                          Row(children: [
+                            Icon(Icons.person_outline_rounded, size: 12, color: p.muted),
+                            const SizedBox(width: 4),
+                            Text('Clerk has opened this link',
+                                style: TextStyle(color: p.muted, fontSize: 11)),
+                          ]),
+                        ],
+                        if (t['report_storage_path'] != null) ...[
+                          const SizedBox(height: 6),
+                          Row(children: [
+                            Icon(Icons.task_alt_rounded, size: 12,
+                                color: const Color(0xFF22C55E)),
+                            const SizedBox(width: 4),
+                            Text('Report uploaded',
+                                style: TextStyle(
+                                    color: const Color(0xFF22C55E), fontSize: 11)),
+                          ]),
+                        ],
+                      ]),
+                    ),
+                  );
+                }),
+                const SizedBox(height: 16),
+              ],
 
-            _ShareInfoRow(
-              icon: Icons.timer_outlined, color: p.amber,
-              title: 'Expires in 7 days',
-              sub: 'The link stops working after 7 days or once the report is submitted.',
-              p: p),
-            const SizedBox(height: 8),
-            _ShareInfoRow(
-              icon: Icons.no_accounts_outlined, color: p.blue,
-              title: 'No account needed',
-              sub: 'Your contact opens the link on any device and fills in the Abode report — no sign-up required.',
-              p: p),
-            const SizedBox(height: 8),
-            _ShareInfoRow(
-              icon: Icons.lock_outline_rounded, color: const Color(0xFF22C55E),
-              title: 'Secure & single-use',
-              sub: 'The link can only be submitted once and is tied to this property only.',
-              p: p),
-            const SizedBox(height: 20),
+              // ── Generate new ──
+              if (_generateError != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text('Failed to create link: $_generateError',
+                      style: const TextStyle(color: Color(0xFFEF4444), fontSize: 12)),
+                ),
+              GestureDetector(
+                onTap: _generating ? null : _generateNew,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  decoration: BoxDecoration(
+                    color: _generating
+                        ? const Color(0xFF22C55E).withValues(alpha: 0.06)
+                        : const Color(0xFF22C55E).withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                        color: const Color(0xFF22C55E).withValues(alpha: 0.3))),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    if (_generating)
+                      const SizedBox(width: 14, height: 14,
+                        child: CircularProgressIndicator(
+                            color: Color(0xFF22C55E), strokeWidth: 2))
+                    else
+                      const Icon(Icons.add_link_rounded,
+                          color: Color(0xFF22C55E), size: 16),
+                    const SizedBox(width: 8),
+                    Text(_tokens.isEmpty ? 'Generate link' : 'Generate new link',
+                        style: const TextStyle(
+                            color: Color(0xFF22C55E),
+                            fontSize: 13, fontWeight: FontWeight.w700)),
+                  ]),
+                ),
+              ),
 
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: p.blue.withValues(alpha: 0.05),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: p.blue.withValues(alpha: 0.15))),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('How to share',
-                    style: TextStyle(
-                        color: p.text, fontSize: 13, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 10),
-                _CINextStep(num: '1', text: 'Copy the link above', p: p),
-                _CINextStep(num: '2',
-                    text: 'Send it to your person via WhatsApp, email, or text', p: p),
-                _CINextStep(num: '3',
-                    text: 'They open it on their phone at the property', p: p),
-                _CINextStep(num: '4',
-                    text: 'The completed report appears in your Abode dashboard automatically',
-                    p: p),
-              ]),
-            ),
+              const SizedBox(height: 20),
+              _ShareInfoRow(
+                icon: Icons.timer_outlined, color: p.amber,
+                title: 'Expires in 7 days',
+                sub: 'Links stop working after 7 days.',
+                p: p),
+              const SizedBox(height: 8),
+              _ShareInfoRow(
+                icon: Icons.no_accounts_outlined, color: p.blue,
+                title: 'No account needed',
+                sub: 'Your contact opens the link on any device — no sign-up required.',
+                p: p),
+            ],
           ],
         )),
       ]),

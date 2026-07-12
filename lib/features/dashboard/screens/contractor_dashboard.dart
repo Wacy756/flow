@@ -341,8 +341,9 @@ class _OverviewContent extends ConsumerWidget {
         .where((j) => j.status == 'visit_confirmed' && j.confirmedVisitSlot != null)
         .toList()
       ..sort((a, b) {
-        final da = a.confirmedVisitSlot!['date'] as String? ?? '';
-        final db = b.confirmedVisitSlot!['date'] as String? ?? '';
+        final da = DateTime.tryParse(a.confirmedVisitSlot!['date'] as String? ?? '');
+        final db = DateTime.tryParse(b.confirmedVisitSlot!['date'] as String? ?? '');
+        if (da == null || db == null) return da == null ? (db == null ? 0 : 1) : -1;
         return da.compareTo(db);
       });
 
@@ -1096,8 +1097,9 @@ class _VisitsContent extends ConsumerWidget {
                       j.status == 'visit_confirmed')
                   .toList()
                 ..sort((a, b) {
-                  final da = a.confirmedVisitSlot?['date'] as String? ?? '';
-                  final db = b.confirmedVisitSlot?['date'] as String? ?? '';
+                  final da = DateTime.tryParse(a.confirmedVisitSlot?['date'] as String? ?? '');
+                  final db = DateTime.tryParse(b.confirmedVisitSlot?['date'] as String? ?? '');
+                  if (da == null || db == null) return da == null ? (db == null ? 0 : 1) : -1;
                   return da.compareTo(db);
                 });
 
@@ -1168,7 +1170,8 @@ class _ProfileContent extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final p       = AbodePalette.of(context);
     final cpAsync = ref.watch(contractorProfileProvider);
-    final isDark  = ref.watch(themeModeProvider) == ThemeMode.dark;
+    ref.watch(themeModeProvider); // rebuild when the mode changes
+    final isDark  = Theme.of(context).brightness == Brightness.dark;
     final cp      = cpAsync.valueOrNull;
 
     final initials = profile.fullName.isNotEmpty

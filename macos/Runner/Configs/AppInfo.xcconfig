@@ -8,7 +8,7 @@
 PRODUCT_NAME = flow_app
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = uk.co.flowsapp.flowApp
+PRODUCT_BUNDLE_IDENTIFIER = com.abode.flowApp
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 uk.co.flowsapp. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 com.abode. All rights reserved.

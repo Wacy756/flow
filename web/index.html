@@ -107,6 +107,39 @@
         background-color: #0C0C0E;
           }
     }
+
+    /* ── Branded boot screen — shown until Flutter paints its first frame ── */
+    #abode-boot {
+      position: fixed; inset: 0; z-index: 9999;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 18px; background: #0C0C0E;
+      transition: opacity 260ms ease-out;
+    }
+    @media (prefers-color-scheme: light) {
+      #abode-boot { background: #F5F5F7; }
+      #abode-boot .boot-word { color: #1C1C1E; }
+      #abode-boot .boot-sub { color: #AEAEB2; }
+    }
+    #abode-boot.boot-done { opacity: 0; pointer-events: none; }
+    #abode-boot img {
+      width: 64px; height: 64px; border-radius: 18px;
+      animation: abode-pulse 1.6s ease-in-out infinite;
+    }
+    #abode-boot .boot-word {
+      color: #F0F0EE; font: 800 24px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      letter-spacing: -0.8px;
+    }
+    #abode-boot .boot-sub {
+      color: #555558; font: 400 13px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    @keyframes abode-pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(0.94); opacity: 0.75; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #abode-boot img { animation: none; }
+      #abode-boot { transition: none; }
+    }
   </style>
   <script id="splash-screen-script">
     function removeSplashFromWeb() {
@@ -126,9 +159,22 @@
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
+  <div id="abode-boot" role="status" aria-label="Loading Abode">
+    <img src="favicon.png" alt="">
+    <div class="boot-word">Abode</div>
+    <div class="boot-sub">Loading your properties…</div>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var boot = document.getElementById('abode-boot');
+      if (!boot) return;
+      boot.classList.add('boot-done');
+      setTimeout(function () { boot.remove(); }, 320);
+    });
+  </script>
   <script src="flutter_bootstrap.js" async=""></script>
-  <!-- Stripe.js — required for flutter_stripe web support -->
-  <script src="https://js.stripe.com/v3/" async></script>
+  <!-- Stripe.js — must load synchronously before Flutter initialises -->
+  <script src="https://js.stripe.com/v3/"></script>
 
 
 </body></html>

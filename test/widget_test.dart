@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 
-// Tests will be added as each feature phase is completed.
 void main() {
-  test('placeholder', () => expect(true, isTrue));
+  testWidgets('App smoke test placeholder', (WidgetTester tester) async {
+    expect(true, isTrue);
+  });
 }

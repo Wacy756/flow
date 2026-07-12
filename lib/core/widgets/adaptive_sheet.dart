@@ -40,8 +40,12 @@ Future<T?> showAdaptiveSheet<T>({
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(20),
+            // Respect the caller's backgroundColor. Bottom-sheet builders rely
+            // on the sheet container to paint it — a transparent Material here
+            // bled the page through every sheet that doesn't paint its own
+            // background (e.g. the compliance Add Certificate form).
             child: Material(
-              color: Colors.transparent,
+              color: backgroundColor ?? Colors.transparent,
               child: builder(ctx),
             ),
           ),

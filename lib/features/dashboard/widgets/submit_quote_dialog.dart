@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../providers/dashboard_providers.dart';
+import '../../../core/theme/app_colors.dart';
 
 Future<void> showSubmitQuoteDialog(
   BuildContext context, {
@@ -29,6 +30,8 @@ class _QuoteDialog extends ConsumerStatefulWidget {
 }
 
 class _QuoteDialogState extends ConsumerState<_QuoteDialog> {
+  AbodePalette get p => AbodePalette.of(context);
+
   final _controller = TextEditingController();
   final _formKey = GlobalKey<FormState>();
 
@@ -40,13 +43,21 @@ class _QuoteDialogState extends ConsumerState<_QuoteDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(submitQuoteProvider);
+    final p = AbodePalette.of(context);    final state = ref.watch(submitQuoteProvider);
     final isLoading = state.isLoading;
 
     return AlertDialog(
-      backgroundColor: AppTheme.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      title: const Text('Submit Quote'),
+      backgroundColor: p.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title:  Text(
+        'Submit Quote',
+        style: TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
+          color: p.text,
+          letterSpacing: -0.4,
+        ),
+      ),
       content: Form(
         key: _formKey,
         child: Column(
@@ -55,21 +66,17 @@ class _QuoteDialogState extends ConsumerState<_QuoteDialog> {
           children: [
             Text(
               widget.incidentTitle,
-              style: const TextStyle(
-                  color: AppTheme.textSecondary, fontSize: 13),
+              style:  TextStyle(
+                  color: p.sub, fontSize: 13),
             ),
             const SizedBox(height: 16),
             TextFormField(
               controller: _controller,
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(
+              decoration: const InputDecoration(
                 labelText: 'Quote amount (£)',
                 prefixText: '£ ',
-                filled: true,
-                fillColor: AppTheme.background,
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10)),
               ),
               validator: (v) {
                 if (v == null || v.trim().isEmpty) return 'Enter an amount';
@@ -92,12 +99,18 @@ class _QuoteDialogState extends ConsumerState<_QuoteDialog> {
       actions: [
         TextButton(
           onPressed: isLoading ? null : () => Navigator.of(context).pop(),
+          style: TextButton.styleFrom(
+              foregroundColor: p.muted),
           child: const Text('Cancel'),
         ),
         ElevatedButton(
           onPressed: isLoading ? null : _submit,
           style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF7C3AED),
+            backgroundColor: p.green,
+            minimumSize: const Size(0, 40),
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10)),
           ),
           child: isLoading
               ? const SizedBox(

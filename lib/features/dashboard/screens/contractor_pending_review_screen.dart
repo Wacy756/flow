@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -8,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/supabase/supabase_client.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
 import '../models/contractor_profile.dart';
 import '../providers/dashboard_providers.dart';
 
@@ -40,21 +42,25 @@ class _ContractorPendingReviewScreenState
     final p = AbodePalette.of(context);
 
     // Step 1: pick a doc type
-    final picked = await showModalBottomSheet<String>(
+    final picked = await showAdaptiveSheet<String>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (_) => _DocTypeSheet(p: p, docTypes: _docTypes),
     );
     if (picked == null || !mounted) return;
 
-    // Step 2: pick a file
+    // Step 2: pick a file (withData so bytes are available on web,
+    // where file paths don't exist)
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
+      withData: kIsWeb,
     );
     if (result == null || result.files.isEmpty || !mounted) return;
     final file = result.files.first;
-    if (file.path == null) return;
+    final bytes = file.bytes ??
+        (file.path != null ? File(file.path!).readAsBytesSync() : null);
+    if (bytes == null) return;
 
     setState(() => _uploading = true);
     try {
@@ -65,7 +71,7 @@ class _ContractorPendingReviewScreenState
 
       await Supabase.instance.client.storage
           .from('contractor-docs')
-          .upload(storagePath, File(file.path!),
+          .uploadBinary(storagePath, bytes,
               fileOptions: const FileOptions(upsert: true));
 
       final url = Supabase.instance.client.storage

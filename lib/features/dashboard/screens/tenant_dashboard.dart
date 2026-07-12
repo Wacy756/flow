@@ -10,6 +10,7 @@ import '../../../core/router/app_router.dart';
 import '../../../core/supabase/supabase_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/dialogs.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
 import '../../../core/widgets/role_sidebar.dart';
 import '../../../core/widgets/segmented_control.dart';
 import '../../../core/widgets/shimmer.dart';
@@ -832,7 +833,7 @@ class _ApplicationCard extends ConsumerWidget {
   }
 
   void _showDetail(BuildContext context, WidgetRef ref) {
-    showModalBottomSheet(
+    showAdaptiveSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -1074,7 +1075,7 @@ class _InviteDetailSheetState extends ConsumerState<_InviteDetailSheet> {
 
   void _showApplicationSheet(BuildContext context) {
     Navigator.pop(context);
-    showModalBottomSheet(
+    showAdaptiveSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -1444,7 +1445,7 @@ class _InvitationCard extends ConsumerWidget {
     final fmt = NumberFormat.currency(symbol: '£', decimalDigits: 0);
     final t   = tenancy;
     return GestureDetector(
-      onTap: () => showModalBottomSheet(
+      onTap: () => showAdaptiveSheet(
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,

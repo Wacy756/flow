@@ -30,7 +30,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final p = AbodePalette.of(context);
-    final isDark = ref.watch(themeModeProvider) == ThemeMode.dark;
+    ref.watch(themeModeProvider); // rebuild when the mode changes
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final profileAsync = ref.watch(currentProfileProvider);
     final planAsync = ref.watch(currentPlanProvider);
     final notifPrefs = ref.watch(notificationPrefsNotifierProvider).valueOrNull

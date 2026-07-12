@@ -1,3 +1,4 @@
+import 'package:flow_app/core/widgets/abode_date_picker.dart';
 import 'package:flow_app/core/widgets/adaptive_sheet.dart';
 /// Sheet for editing tenancy metadata:
 /// - Deposit scheme + reference
@@ -259,8 +260,8 @@ class _ComplianceTabState extends State<_ComplianceTab> {
         const SizedBox(height: 10),
         _InfoCard(p: p, child: GestureDetector(
           onTap: () async {
-            final picked = await showDatePicker(
-              context: context,
+            final picked = await showAbodeDatePicker(
+              context,
               initialDate: _reviewDate ?? DateTime.now().add(const Duration(days: 365)),
               firstDate: DateTime.now(),
               lastDate: DateTime.now().add(const Duration(days: 365 * 5)),

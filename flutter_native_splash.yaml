@@ -1,0 +1,13 @@
+flutter_native_splash:
+  # Dark background — matches the app's dark theme so there's no white flash
+  color: "#0C0C0E"
+  color_dark: "#0C0C0E"
+
+  # No image — the Flutter animated splash handles the logo
+  # This just ensures the background is dark before Flutter loads
+
+  android_12:
+    color: "#0C0C0E"
+    color_dark: "#0C0C0E"
+
+  fullscreen: false

@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/dialogs.dart';
+import '../../../features/settings/screens/settings_screen.dart';
 import '../models/rent_payment.dart';
 import '../models/tenancy.dart';
 import '../providers/dashboard_providers.dart';
@@ -32,6 +33,7 @@ class _RentLedgerSheet extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final p = AbodePalette.of(context);
     final paymentsAsync = ref.watch(rentPaymentsProvider(tenancy.tenancyId));
+    final profileAsync = ref.watch(currentProfileProvider);
     final fmt = NumberFormat.currency(symbol: '£', decimalDigits: 0);
 
     return DraggableScrollableSheet(
@@ -125,10 +127,21 @@ class _RentLedgerSheet extends ConsumerWidget {
                       .where((p) => p.isOverdue)
                       .fold(0.0, (s, p) => s + p.balance);
 
+                  final profile = profileAsync.valueOrNull;
+                  final missingBankDetails = profile != null &&
+                      (profile.bankAccountNumber == null ||
+                          profile.bankAccountNumber!.isEmpty);
+
                   return ListView(
                     controller: controller,
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
                     children: [
+                      // Bank details nudge
+                      if (missingBankDetails) ...[
+                        _BankDetailsNudge(profile: profile, p: p),
+                        const SizedBox(height: 12),
+                      ],
+
                       // Direct Debit mandate card
                       _DdMandateCard(tenancy: tenancy, payments: payments, fmt: fmt),
                       const SizedBox(height: 16),
@@ -265,6 +278,55 @@ class _EmptyLedger extends ConsumerWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+// ─── Bank details missing nudge ───────────────────────────────────────────────
+
+class _BankDetailsNudge extends StatelessWidget {
+  final UserProfile profile;
+  final AbodePalette p;
+  const _BankDetailsNudge({required this.profile, required this.p});
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => showBankDetailsSheet(
+        context,
+        profileId: profile.id,
+        currentName: profile.bankAccountName,
+        currentSortCode: profile.bankSortCode,
+        currentAccountNumber: profile.bankAccountNumber,
+      ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF59E0B).withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFF59E0B).withValues(alpha: 0.3)),
+        ),
+        child: Row(children: [
+          const Icon(Icons.account_balance_outlined, size: 18, color: Color(0xFFF59E0B)),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Add your bank details',
+                style: TextStyle(color: Color(0xFFF59E0B), fontSize: 13, fontWeight: FontWeight.w700)),
+            Text('Tenants need these to pay rent by bank transfer.',
+                style: TextStyle(color: p.sub, fontSize: 11, height: 1.4)),
+          ])),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF59E0B).withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: const Text('Add', style: TextStyle(
+                color: Color(0xFFF59E0B), fontSize: 12, fontWeight: FontWeight.w700)),
+          ),
+        ]),
       ),
     );
   }
@@ -407,9 +469,25 @@ class _DdMandateCard extends ConsumerWidget {
                   final url = await ref
                       .read(setupDirectDebitProvider.notifier)
                       .setup(tenancy.tenancyId);
-                  if (url != null) {
-                    final uri = Uri.parse(url);
-                    if (await canLaunchUrl(uri)) await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  if (url == null) {
+                    final err = ref.read(setupDirectDebitProvider).error;
+                    if (err != null && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        content: Text('Direct Debit setup failed: $err'),
+                        backgroundColor: Colors.red.shade700,
+                        duration: const Duration(seconds: 8),
+                      ));
+                    }
+                    return;
+                  }
+                  final uri = Uri.parse(url);
+                  if (await canLaunchUrl(uri)) {
+                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  } else if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: SelectableText('Could not open browser. URL: $url'),
+                      duration: const Duration(seconds: 15),
+                    ));
                   }
                 },
               ),

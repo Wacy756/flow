@@ -27,10 +27,12 @@ class ComplianceDoc {
   bool get isExternal => filePath.startsWith('EXT:');
 }
 
+/// Documents the landlord must legally provide to the tenant.
+/// Right to Rent is a landlord compliance record — NOT given to tenants.
 const List<String> kComplianceDocTypes = [
   'Tenancy agreement',
-  'Right to rent',
+  'How to Rent Guide',
   'EPC (Energy Performance Certificate)',
-  'ECIR (Electrical Installation Condition Report)',
   'Gas Safety',
+  'ECIR (Electrical Installation Condition Report)',
 ];

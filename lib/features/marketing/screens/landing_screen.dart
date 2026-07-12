@@ -2,1168 +2,861 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/router/app_router.dart';
+import '../widgets/marketing_kit.dart';
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  Brand colours
-// ─────────────────────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════
+//  ABODE — LANDING PAGE
+//  Fully responsive (one code path, web + mobile web). Built on marketing_kit.
+// ═══════════════════════════════════════════════════════════════════════════
 
-class _C {
-  static const Color bgPage       = Color(0xFFF5F2EE);
-  static const Color bgSurface    = Color(0xFFFDFAF7);
-  static const Color border       = Color(0xFFE0DAD2);
-  static const Color textPrimary  = Color(0xFF1C1C1A);
-  static const Color textSecondary= Color(0xFF7A6E62);
-  static const Color textMuted    = Color(0xFFA89E93);
-  static const Color green        = Color(0xFF2D6A2D);
-  static const Color greenLight   = Color(0xFF6ECF6E);
-  static const Color greenBg      = Color(0xFFD6EDD6);
-  static const Color darkBg       = Color(0xFF141E14);
-  static const Color darkBorder   = Color(0xFF1F2E1F);
-  static const Color darkMuted    = Color(0xFF4A5E4A);
-  static const Color darkSubtle   = Color(0xFF3D4E3D);
-}
-
-class _RoleColors {
-  final Color bg;
-  final Color glow;
-  const _RoleColors(this.bg, this.glow);
-}
-
-const _roleColors = {
-  'landlord':   _RoleColors(Color(0xFF1E3A5F), Color(0xFF60A5FA)),
-  'tenant':     _RoleColors(Color(0xFF1A3D1A), Color(0xFF6ECF6E)),
-  'contractor': _RoleColors(Color(0xFF7C2D00), Color(0xFFFB923C)),
-  'agent':      _RoleColors(Color(0xFF1C1C1A), Color(0xFFA78BFA)),
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-//  Flow logo — CustomPaint, reusable
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _FlowLogo extends StatelessWidget {
-  final double size;
-  const _FlowLogo({this.size = 28});
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(size: Size(size, size), painter: _FlowLogoPainter());
-  }
-}
-
-class _FlowLogoPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.width;
-    final r = s * 0.27;
-
-    // Background rounded rect
-    final bgPaint = Paint()..color = _C.green;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(r)),
-      bgPaint,
-    );
-
-    // Scale factor from viewBox 48 to actual size
-    final f = s / 48.0;
-
-    // Wave 1 — full opacity
-    final w1 = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = s * 0.052
-      ..strokeCap = StrokeCap.round;
-    final p1 = Path()
-      ..moveTo(14 * f, 26 * f)
-      ..cubicTo(14 * f, 26 * f, 17 * f, 20 * f, 24 * f, 20 * f)
-      ..cubicTo(31 * f, 20 * f, 34 * f, 26 * f, 34 * f, 26 * f);
-    canvas.drawPath(p1, w1);
-
-    // Wave 2 — 50% opacity
-    final w2 = Paint()
-      ..color = Colors.white.withValues(alpha: 0.5)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = s * 0.052
-      ..strokeCap = StrokeCap.round;
-    final p2 = Path()
-      ..moveTo(14 * f, 32 * f)
-      ..cubicTo(14 * f, 32 * f, 17 * f, 26 * f, 24 * f, 26 * f)
-      ..cubicTo(31 * f, 26 * f, 34 * f, 32 * f, 34 * f, 32 * f);
-    canvas.drawPath(p2, w2);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-//  SVG icon painters
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _LandlordIconPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final f = size.width / 18.0;
-    final p = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5 * f
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    // Roof
-    final roof = Path()
-      ..moveTo(2 * f, 9 * f)
-      ..lineTo(9 * f, 2.5 * f)
-      ..lineTo(16 * f, 9 * f);
-    canvas.drawPath(roof, p);
-
-    // House body
-    final body = Path()
-      ..moveTo(4 * f, 7.5 * f)
-      ..lineTo(4 * f, 15 * f)
-      ..cubicTo(4 * f, 15.55 * f, 4.45 * f, 16 * f, 5 * f, 16 * f)
-      ..lineTo(8 * f, 16 * f)
-      ..lineTo(8 * f, 13 * f)
-      ..lineTo(10 * f, 13 * f)
-      ..lineTo(10 * f, 16 * f)
-      ..lineTo(13 * f, 16 * f)
-      ..cubicTo(13.55 * f, 16 * f, 14 * f, 15.55 * f, 14 * f, 15 * f)
-      ..lineTo(14 * f, 7.5 * f);
-    canvas.drawPath(body, p);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _TenantIconPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final f = size.width / 18.0;
-    final p = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5 * f
-      ..strokeCap = StrokeCap.round;
-
-    // Head
-    canvas.drawCircle(Offset(9 * f, 6 * f), 3 * f, p);
-
-    // Body
-    final body = Path()
-      ..moveTo(3 * f, 16 * f)
-      ..cubicTo(3 * f, 12.686 * f, 5.686 * f, 11 * f, 9 * f, 11 * f)
-      ..cubicTo(12.314 * f, 11 * f, 15 * f, 12.686 * f, 15 * f, 16 * f);
-    canvas.drawPath(body, p);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _ContractorIconPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final f = size.width / 18.0;
-    final p = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5 * f
-      ..strokeCap = StrokeCap.round;
-
-    // Wrench handle
-    final wrench = Path()
-      ..moveTo(10.5 * f, 3 * f)
-      ..cubicTo(10.5 * f, 3 * f, 12.607 * f, 3 * f, 12.607 * f, 5.107 * f)
-      ..cubicTo(12.607 * f, 7.214 * f, 10.5 * f, 8.657 * f, 10.5 * f, 8.657 * f)
-      ..lineTo(5.657 * f, 13.5 * f)
-      ..cubicTo(4.876 * f, 14.281 * f, 3.281 * f, 14.281 * f, 2.5 * f, 13.5 * f)
-      ..cubicTo(1.719 * f, 12.719 * f, 1.719 * f, 11.124 * f, 2.5 * f, 10.343 * f)
-      ..lineTo(7.343 * f, 5.5 * f);
-    canvas.drawPath(wrench, p);
-
-    // Bolt circle
-    canvas.drawCircle(Offset(13.5 * f, 4.5 * f), 1.5 * f, p);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _AgentIconPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final f = size.width / 18.0;
-    final stroke = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5 * f
-      ..strokeCap = StrokeCap.round;
-
-    // Briefcase body
-    canvas.drawRRect(
-      RRect.fromLTRBR(3 * f, 7 * f, 15 * f, 15 * f, Radius.circular(1.5 * f)),
-      stroke,
-    );
-
-    // Handle
-    final handle = Path()
-      ..moveTo(6 * f, 7 * f)
-      ..lineTo(6 * f, 5.5 * f)
-      ..cubicTo(6 * f, 3.843 * f, 7.343 * f, 2.5 * f, 9 * f, 2.5 * f)
-      ..cubicTo(10.657 * f, 2.5 * f, 12 * f, 3.843 * f, 12 * f, 5.5 * f)
-      ..lineTo(12 * f, 7 * f);
-    canvas.drawPath(handle, stroke);
-
-    // Lock dot
-    final fill = Paint()..color = Colors.white;
-    canvas.drawCircle(Offset(9 * f, 11 * f), 1.2 * f, fill);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _ArrowPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final f = size.width / 10.0;
-    final p = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2 * f
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final path = Path()
-      ..moveTo(3 * f, 7 * f)
-      ..lineTo(7 * f, 3 * f)
-      ..moveTo(7 * f, 3 * f)
-      ..lineTo(4 * f, 3 * f)
-      ..moveTo(7 * f, 3 * f)
-      ..lineTo(7 * f, 6 * f);
-    canvas.drawPath(path, p);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-class _StarPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final f = size.width / 10.0;
-    final p = Paint()..color = _C.green;
-    final path = Path()
-      ..moveTo(5 * f, 1 * f)
-      ..lineTo(6.2 * f, 3.6 * f)
-      ..lineTo(9 * f, 4.1 * f)
-      ..lineTo(7 * f, 6 * f)
-      ..lineTo(7.5 * f, 8.9 * f)
-      ..lineTo(5 * f, 7.6 * f)
-      ..lineTo(2.5 * f, 8.9 * f)
-      ..lineTo(3 * f, 6 * f)
-      ..lineTo(1 * f, 4.1 * f)
-      ..lineTo(3.8 * f, 3.6 * f)
-      ..close();
-    canvas.drawPath(path, p);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-//  Root screen
-// ─────────────────────────────────────────────────────────────────────────────
-
-class LandingScreen extends StatelessWidget {
+class LandingScreen extends StatefulWidget {
   const LandingScreen({super.key});
+
+  @override
+  State<LandingScreen> createState() => _LandingScreenState();
+}
+
+class _LandingScreenState extends State<LandingScreen> {
+  final _scroll = ScrollController();
+  final _howKey = GlobalKey();
+  bool _solid = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() {
+      final s = _scroll.offset > 40;
+      if (s != _solid) setState(() => _solid = s);
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _scrollToHow() {
+    final ctx = _howKey.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(ctx,
+          duration: const Duration(milliseconds: 450), curve: Curves.easeInOut, alignment: 0.05);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _C.bgPage,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: const [
-              _NavBar(),
-              _Hero(),
-              _StatsStrip(),
-              _RolesSection(),
-              _HowItWorks(),
-              _Testimonial(),
-              _BottomCta(),
-              _Footer(),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-//  Nav bar
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _NavBar extends StatelessWidget {
-  const _NavBar();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-      decoration: const BoxDecoration(
-        color: _C.bgPage,
-        border: Border(bottom: BorderSide(color: _C.border, width: 0.5)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      backgroundColor: kBg,
+      body: Stack(
         children: [
-          Row(
-            children: [
-              const _FlowLogo(size: 28),
-              const SizedBox(width: 8),
-              const Text(
-                'Flow',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: _C.textPrimary,
-                  letterSpacing: -0.4,
-                ),
-              ),
-            ],
-          ),
-          GestureDetector(
-            onTap: () => context.go(AppRoutes.auth),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFFC8C0B5)),
-              ),
-              child: const Text(
-                'Sign in',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: _C.textPrimary,
-                ),
-              ),
+          SingleChildScrollView(
+            controller: _scroll,
+            child: Column(
+              children: [
+                const SizedBox(height: 72),
+                // Each section isolated in its own layer so canvaskit composites
+                // cached layers on scroll instead of repainting the whole page.
+                for (final s in <Widget>[
+                  _Hero(onSeeHow: _scrollToHow),
+                  const _TrustBar(),
+                  const _Manifesto(),
+                  const _BeforeAfter(),
+                  const _FeatureRows(),
+                  const _PhoneShowcase(),
+                  const _Roles(),
+                  _HowItWorks(key: _howKey),
+                  const _DownloadBand(),
+                  const _Cta(),
+                  const MarketingFooter(),
+                ])
+                  RepaintBoundary(child: s),
+              ],
             ),
           ),
+          Positioned(top: 0, left: 0, right: 0, child: MarketingNav(solid: _solid)),
         ],
       ),
     );
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  Hero
-// ─────────────────────────────────────────────────────────────────────────────
-
+// ── Hero ────────────────────────────────────────────────────────────────────
 class _Hero extends StatelessWidget {
-  const _Hero();
+  final VoidCallback onSeeHow;
+  const _Hero({required this.onSeeHow});
 
   @override
   Widget build(BuildContext context) {
+    final mobile = kIsMobile(context);
+
+    final pill = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      decoration: BoxDecoration(
+        color: kGreen.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: kGreen.withOpacity(0.25)),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: const [
+        SizedBox(width: 6, height: 6, child: DecoratedBox(decoration: BoxDecoration(color: kGreen, shape: BoxShape.circle))),
+        SizedBox(width: 8),
+        Text('Now in beta · Free while we grow',
+            style: TextStyle(fontSize: 13, color: kGreen, fontWeight: FontWeight.w500)),
+      ]),
+    );
+
     return Container(
-      color: _C.bgPage,
-      padding: const EdgeInsets.fromLTRB(20, 38, 20, 30),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Pill badge
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            decoration: BoxDecoration(
-              color: _C.greenBg,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 5,
-                  height: 5,
-                  decoration: const BoxDecoration(
-                    color: _C.green,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                const Text(
-                  'Property management, simplified',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    color: _C.green,
-                    letterSpacing: 0.02,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-
-          // Headline
-          RichText(
-            text: const TextSpan(
-              style: TextStyle(
-                fontSize: 31,
-                fontWeight: FontWeight.w800,
-                color: _C.textPrimary,
-                height: 1.1,
-                letterSpacing: -1.2,
-              ),
-              children: [
-                TextSpan(text: 'Stop chasing.\n'),
-                TextSpan(
-                  text: 'Start flowing.',
-                  style: TextStyle(color: _C.green),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          // Subtitle
-          const Text(
-            'Free for tenants. Simple pricing for landlords and agents. Contractors keep 95% of every job.',
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        gradient: RadialGradient(center: Alignment(0, -0.7), radius: 1.2, colors: [Color(0x1422C55E), Colors.transparent]),
+      ),
+      padding: EdgeInsets.fromLTRB(0, mobile ? 56 : 104, 0, mobile ? 64 : 96),
+      child: MaxWidthBox(
+        child: Column(children: [
+          pill,
+          SizedBox(height: mobile ? 26 : 36),
+          Text.rich(
+            const TextSpan(children: [
+              TextSpan(text: 'Stop running your\nrentals from '),
+              TextSpan(text: 'WhatsApp.', style: TextStyle(color: kGreen)),
+            ]),
+            textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 13,
-              color: _C.textSecondary,
-              height: 1.65,
-            ),
+                fontSize: mobile ? 38 : 64, fontWeight: FontWeight.w700, color: kText, letterSpacing: -2.0, height: 1.06),
           ),
-          const SizedBox(height: 28),
-
-          // CTA button
-          GestureDetector(
-            onTap: () => context.go(AppRoutes.auth),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 15),
-              decoration: BoxDecoration(
-                color: _C.green,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Center(
-                child: Text(
-                  'Get started',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
+          SizedBox(height: mobile ? 18 : 22),
+          Text(
+            mobile
+                ? 'Maintenance, compliance, documents and messages — in one place instead of scattered across texts and spreadsheets.'
+                : 'Maintenance, compliance, documents and messages —\nscattered across texts, emails and spreadsheets.\nAbode puts every property, tenant and job in one place.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 18, color: kSub, height: 1.55, letterSpacing: -0.2),
           ),
-          const SizedBox(height: 12),
-
-          // Sign in link
+          SizedBox(height: mobile ? 28 : 40),
+          Wrap(
+            spacing: 14,
+            runSpacing: 12,
+            alignment: WrapAlignment.center,
+            children: [
+              CtaButton(label: 'Get started free', onTap: () => context.go(AppRoutes.auth)),
+              CtaButton(label: 'See how it works', filled: false, trailingIcon: Icons.arrow_forward, onTap: onSeeHow),
+            ],
+          ),
+          const SizedBox(height: 18),
+          const Text(
+            'Free forever for tenants · First property free, then from £3.50/mo each · No setup fees',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, color: kMuted),
+          ),
+          SizedBox(height: mobile ? 44 : 64),
+          // Product preview — browser-framed dashboard on every width
+          // (the phone showcase below is the dedicated mobile-app moment).
           Center(
-            child: GestureDetector(
-              onTap: () => context.go(AppRoutes.auth),
-              child: RichText(
-                text: const TextSpan(
-                  style: TextStyle(fontSize: 11),
-                  children: [
-                    TextSpan(
-                      text: 'Already have an account? ',
-                      style: TextStyle(color: _C.textMuted),
-                    ),
-                    TextSpan(
-                      text: 'Sign in',
-                      style: TextStyle(
-                        color: _C.textSecondary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 880),
+              child: const BrowserFrame(child: _DashboardPreview()),
             ),
           ),
-        ],
+        ]),
       ),
     );
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  Stats strip
-// ─────────────────────────────────────────────────────────────────────────────
+// Faithful dashboard slice for the hero browser frame.
+class _DashboardPreview extends StatelessWidget {
+  const _DashboardPreview();
 
-class _StatsStrip extends StatelessWidget {
-  const _StatsStrip();
+  @override
+  Widget build(BuildContext context) {
+    const stats = [
+      _MiniStat(value: '12', label: 'Properties', color: kBlue),
+      _MiniStat(value: '3', label: 'Open jobs', color: kOrange),
+      _MiniStat(value: '✓', label: 'Compliant', color: kGreen),
+      _MiniStat(value: '£8,400', label: 'Rent / mo', color: kText),
+    ];
+    return Column(children: [
+      LayoutBuilder(builder: (context, c) {
+        // 4-across on wide frames, 2×2 on narrow ones so figures never cramp.
+        final twoUp = c.maxWidth < 460;
+        if (twoUp) {
+          return Column(children: [
+            Row(children: [Expanded(child: stats[0]), const SizedBox(width: 12), Expanded(child: stats[1])]),
+            const SizedBox(height: 12),
+            Row(children: [Expanded(child: stats[2]), const SizedBox(width: 12), Expanded(child: stats[3])]),
+          ]);
+        }
+        return Row(children: [
+          for (var i = 0; i < stats.length; i++) ...[
+            if (i > 0) const SizedBox(width: 12),
+            Expanded(child: stats[i]),
+          ],
+        ]);
+      }),
+      const SizedBox(height: 12),
+      const ProductRowMock(
+        icon: Icons.build_outlined, iconColor: kOrange,
+        title: 'Leaking tap — 14 Mossley Rd',
+        subtitle: 'Quote accepted · plumber confirmed Tue',
+        statusLabel: 'In progress', statusColor: kOrange,
+      ),
+      const SizedBox(height: 10),
+      const ProductRowMock(
+        icon: Icons.verified_user_outlined, iconColor: kGreen,
+        title: 'Gas safety certificate — Flat 2B',
+        subtitle: 'Renewed · valid until 03 May 2027',
+        statusLabel: 'Valid', statusColor: kGreen,
+      ),
+      const SizedBox(height: 10),
+      const ProductRowMock(
+        icon: Icons.payments_outlined, iconColor: kGreen,
+        title: 'Rent received — 8 Carter Street',
+        subtitle: 'Paid on time · £1,250',
+        statusLabel: 'Received', statusColor: kGreen,
+      ),
+    ]);
+  }
+}
 
-  static const _stats = [
-    ('2.4k', 'Properties'),
-    ('98%', 'Issues resolved'),
-    ('4.9', 'App rating'),
+class _MiniStat extends StatelessWidget {
+  final String value, label;
+  final Color color;
+  const _MiniStat({required this.value, required this.label, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      decoration: BoxDecoration(color: kSurface, borderRadius: BorderRadius.circular(12), border: Border.all(color: kBorder)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(value, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: color, letterSpacing: -0.8)),
+        const SizedBox(height: 2),
+        Text(label, style: const TextStyle(fontSize: 12, color: kMuted)),
+      ]),
+    );
+  }
+}
+
+// ── Trust bar ─────────────────────────────────────────────────────────────────
+class _TrustBar extends StatelessWidget {
+  const _TrustBar();
+
+  static const _items = [
+    (Icons.gpp_good_outlined, "Renters' Rights Act ready"),
+    (Icons.local_fire_department_outlined, "Awaab's Law tracking built in"),
+    (Icons.account_balance_outlined, 'Deposit scheme aware'),
+    (Icons.lock_outline, 'UK-hosted · GDPR compliant'),
   ];
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: _C.bgSurface,
-        border: Border(
-          top: BorderSide(color: _C.border, width: 0.5),
-          bottom: BorderSide(color: _C.border, width: 0.5),
-        ),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 32),
+      decoration: BoxDecoration(
+        color: kSurface.withOpacity(0.4),
+        border: const Border(top: BorderSide(color: kBorder), bottom: BorderSide(color: kBorder)),
       ),
-      child: IntrinsicHeight(
-        child: Row(
-          children: List.generate(_stats.length * 2 - 1, (i) {
-            if (i.isOdd) {
-              return Container(width: 0.5, color: _C.border);
-            }
-            final s = _stats[i ~/ 2];
-            return Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      s.$1,
-                      style: const TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                        color: _C.textPrimary,
-                        letterSpacing: -0.5,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      s.$2,
-                      style: const TextStyle(
-                        fontSize: 9,
-                        fontWeight: FontWeight.w500,
-                        color: _C.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }),
+      child: MaxWidthBox(
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 36,
+          runSpacing: 16,
+          children: _items
+              .map((i) => Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(i.$1, size: 16, color: kGreen),
+                    const SizedBox(width: 9),
+                    Text(i.$2, style: const TextStyle(fontSize: 12.5, color: kSub)),
+                  ]))
+              .toList(),
         ),
       ),
     );
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  Role cards section
-// ─────────────────────────────────────────────────────────────────────────────
+// ── Manifesto (signature editorial moment — left-aligned, oversized) ──────────
+class _Manifesto extends StatelessWidget {
+  const _Manifesto();
 
-class _RoleData {
-  final String id;
-  final String label;
-  final String desc;
-  final String badge;
-  final String badgeType; // 'free', 'paid', 'cut'
-  final CustomPainter Function() iconPainter;
-  const _RoleData({
-    required this.id,
-    required this.label,
-    required this.desc,
-    required this.badge,
-    required this.badgeType,
-    required this.iconPainter,
-  });
+  @override
+  Widget build(BuildContext context) {
+    final mobile = kIsMobile(context);
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(vertical: mobile ? 52 : 108),
+      child: MaxWidthBox(
+        child: RevealOnScroll(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 940),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(width: 34, height: 3, color: kGreen),
+                SizedBox(height: mobile ? 24 : 38),
+                Text.rich(
+                  const TextSpan(children: [
+                    TextSpan(
+                        text: 'A tenancy has four sides — landlord, tenant, contractor, agent. '
+                            'Today they’re scattered across group chats, inboxes and three '
+                            'different spreadsheets. '),
+                    TextSpan(text: 'Abode is the one place they finally meet.', style: TextStyle(color: kGreen)),
+                  ]),
+                  style: TextStyle(
+                    fontSize: mobile ? 23 : 38,
+                    fontWeight: FontWeight.w600,
+                    color: kText,
+                    height: 1.36,
+                    letterSpacing: -0.6,
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-final _roles = [
-  _RoleData(
-    id: 'landlord',
-    label: 'Landlord',
-    desc: 'Manage your properties and tenants from one place',
-    badge: 'Subscription',
-    badgeType: 'paid',
-    iconPainter: () => _LandlordIconPainter(),
-  ),
-  _RoleData(
-    id: 'tenant',
-    label: 'Tenant',
-    desc: 'Report issues and track repairs in real time',
-    badge: 'Free forever',
-    badgeType: 'free',
-    iconPainter: () => _TenantIconPainter(),
-  ),
-  _RoleData(
-    id: 'contractor',
-    label: 'Contractor',
-    desc: 'Receive jobs and quotes. Keep 95% of every job',
-    badge: '5% per job',
-    badgeType: 'cut',
-    iconPainter: () => _ContractorIconPainter(),
-  ),
-  _RoleData(
-    id: 'agent',
-    label: 'Agent',
-    desc: 'Run your full portfolio. Add landlords and manage everything',
-    badge: 'Subscription',
-    badgeType: 'paid',
-    iconPainter: () => _AgentIconPainter(),
-  ),
-];
+// ── Before / After ────────────────────────────────────────────────────────────
+class _BeforeAfter extends StatelessWidget {
+  const _BeforeAfter();
 
-class _RolesSection extends StatelessWidget {
-  const _RolesSection();
+  static const _before = [
+    '"Did you sort that boiler?" lost in a WhatsApp thread',
+    'Gas certificate expired — you found out from the tenant',
+    'Three spreadsheets, none of them current',
+    'Contractor quotes scattered across email and text',
+    'No record of who said what when a dispute kicks off',
+    'Chasing rent and repairs from your phone at 9pm',
+  ];
+  static const _after = [
+    'Every repair logged, quoted and tracked to completion',
+    'Automatic alerts before any certificate expires',
+    'One live dashboard — properties, tenants, money, docs',
+    'Quotes and invoices in one thread, per job',
+    'A timestamped record of every message and decision',
+    'Tenants self-serve, so your evenings are your own',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final mobile = kIsMobile(context);
+    final before = _Col(
+      bg: kCard, border: kBorder, headerIcon: Icons.sentiment_dissatisfied_outlined,
+      headerColor: kRed, headerLabel: 'Without Abode', rowIcon: Icons.close_rounded,
+      rowColor: kRed.withOpacity(0.7), items: _before,
+    );
+    final after = _Col(
+      bg: const Color(0xFF0A1E12), border: kGreen.withOpacity(0.2), headerIcon: Icons.sentiment_satisfied_outlined,
+      headerColor: kGreen, headerLabel: 'With Abode', rowIcon: Icons.check_rounded,
+      rowColor: kGreen, items: _after, glow: true,
+    );
+
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: mobile ? 64 : 100),
+      child: MaxWidthBox(
+        child: Column(children: [
+          const Eyebrow('THE DIFFERENCE'),
+          const SizedBox(height: 16),
+          Text('Two ways to manage a rental.\nOne of them works.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: mobile ? 30 : 42, fontWeight: FontWeight.w700, color: kText, letterSpacing: -1.2, height: 1.1)),
+          const SizedBox(height: 48),
+          if (mobile)
+            Column(children: [before, const SizedBox(height: 16), after])
+          else
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: before),
+              const SizedBox(width: 24),
+              Expanded(child: after),
+            ]),
+        ]),
+      ),
+    );
+  }
+}
+
+class _Col extends StatelessWidget {
+  final Color bg, border, headerColor, rowColor;
+  final IconData headerIcon, rowIcon;
+  final String headerLabel;
+  final List<String> items;
+  final bool glow;
+  const _Col({
+    required this.bg, required this.border, required this.headerIcon, required this.headerColor,
+    required this.headerLabel, required this.rowIcon, required this.rowColor, required this.items, this.glow = false,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: _C.bgPage,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 26, 20, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
-                Text(
-                  'WHO IS IT FOR',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w700,
-                    color: _C.textMuted,
-                    letterSpacing: 0.8,
-                  ),
-                ),
-                SizedBox(height: 4),
-                Text(
-                  'Built for\neveryone involved',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: _C.textPrimary,
-                    letterSpacing: -0.5,
-                    height: 1.15,
-                  ),
-                ),
-              ],
-            ),
+      padding: const EdgeInsets.all(30),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: border),
+        boxShadow: glow ? [BoxShadow(color: kGreen.withOpacity(0.06), blurRadius: 48, offset: const Offset(0, 16))] : null,
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(headerIcon, size: 20, color: headerColor),
+          const SizedBox(width: 10),
+          Text(headerLabel, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: headerColor, letterSpacing: -0.2)),
+        ]),
+        const SizedBox(height: 22),
+        ...items.map((t) => Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Padding(padding: const EdgeInsets.only(top: 1), child: Icon(rowIcon, size: 16, color: rowColor)),
+                const SizedBox(width: 11),
+                Expanded(child: Text(t, style: const TextStyle(fontSize: 14, color: kText, height: 1.45))),
+              ]),
+            )),
+      ]),
+    );
+  }
+}
+
+// ── Feature rows (alternating, real product panels) ─────────────────────────
+class _FeatureRows extends StatelessWidget {
+  const _FeatureRows();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: kSurface.withOpacity(0.4),
+        border: const Border(top: BorderSide(color: kBorder), bottom: BorderSide(color: kBorder)),
+      ),
+      child: Column(children: [
+        RevealOnScroll(
+          child: FeatureRow(
+            eyebrow: 'MAINTENANCE',
+            title: 'Repairs that close themselves.',
+            body: 'A tenant reports an issue, you approve it, a vetted contractor quotes, '
+                'does the work and gets paid — every step tracked, nothing lost in a text.',
+            points: const [
+              'One tap from “reported” to “resolved”',
+              'Quotes and invoices attached to the job',
+              'Awaab’s Law response clocks running in the background',
+            ],
+            visual: Column(children: const [
+              ProductRowMock(
+                icon: Icons.water_drop_outlined, iconColor: kBlue,
+                title: 'Leaking tap — 14 Mossley Rd', subtitle: 'Reported by tenant · 2h ago',
+                statusLabel: 'New', statusColor: kAmber),
+              SizedBox(height: 10),
+              ProductRowMock(
+                icon: Icons.build_outlined, iconColor: kOrange,
+                title: 'Boiler service — 8 Carter Street', subtitle: 'Plumber confirmed · Tue 9am',
+                statusLabel: 'In progress', statusColor: kOrange),
+              SizedBox(height: 10),
+              ProductRowMock(
+                icon: Icons.check_circle_outline, iconColor: kGreen,
+                title: 'Window repair — Flat 2B', subtitle: 'Completed · rated 5★',
+                statusLabel: 'Done', statusColor: kGreen),
+            ]),
           ),
-          // Grid
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 26),
-            child: GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
-              childAspectRatio: 0.78,
-              children: _roles.map((r) => _RoleCard(data: r)).toList(),
+        ),
+        RevealOnScroll(
+          child: FeatureRow(
+            flip: true,
+            eyebrow: 'COMPLIANCE',
+            title: 'Never miss a certificate again.',
+            body: 'Gas, electrical, EPC and deposit protection — stored per property with '
+                'countdowns that warn you weeks before anything lapses.',
+            points: const [
+              'Alerts 30 days before expiry, not after',
+              'Every certificate filed against the right property',
+              'Renters’ Rights Act-ready paperwork built in',
+            ],
+            visual: Column(children: const [
+              ComplianceRowMock(
+                icon: Icons.local_fire_department_outlined, label: 'Gas Safety (CP12)',
+                detail: '14 Mossley Rd', chip: '12 days', color: kAmber),
+              ComplianceRowMock(
+                icon: Icons.bolt_outlined, label: 'EICR — Electrical',
+                detail: 'Flat 2B', chip: 'Valid', color: kGreen),
+              ComplianceRowMock(
+                icon: Icons.energy_savings_leaf_outlined, label: 'EPC Rating',
+                detail: '8 Carter Street', chip: 'Expired', color: kRed),
+              ComplianceRowMock(
+                icon: Icons.account_balance_outlined, label: 'Deposit protected',
+                detail: 'DPS · £1,400', chip: 'Valid', color: kGreen),
+            ]),
+          ),
+        ),
+        RevealOnScroll(
+          child: FeatureRow(
+            eyebrow: 'MESSAGES',
+            title: 'One thread. Everyone on it.',
+            body: 'Landlord, tenant, agent and contractor — talking in one place, against '
+                'the actual property and job. Timestamped, searchable, and there when you need it.',
+            points: const [
+              'No more lost texts or forwarded email chains',
+              'Every decision kept on the record',
+              'Tenants and contractors loop in automatically',
+            ],
+            visual: const _ThreadMock(),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _ThreadMock extends StatelessWidget {
+  const _ThreadMock();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(color: kCard, borderRadius: BorderRadius.circular(16), border: Border.all(color: kBorder)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: const [
+        Text('14 Mossley Rd · Leaking tap', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: kText)),
+        SizedBox(height: 16),
+        _Bubble(who: 'Tenant', color: kGreen, text: 'Kitchen tap won’t stop dripping — sent a photo.', mine: false),
+        _Bubble(who: 'You', color: kBlue, text: 'Thanks — approving a plumber now.', mine: true),
+        _Bubble(who: 'Tom (Plumber)', color: kOrange, text: 'Can come Tuesday 9am. Quote £140.', mine: false),
+        _Bubble(who: 'Tenant', color: kGreen, text: 'Tuesday works, thank you!', mine: false),
+      ]),
+    );
+  }
+}
+
+class _Bubble extends StatelessWidget {
+  final String who, text;
+  final Color color;
+  final bool mine;
+  const _Bubble({required this.who, required this.color, required this.text, required this.mine});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        children: [
+          Text(who, style: TextStyle(fontSize: 10.5, color: color, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 3),
+          Container(
+            constraints: const BoxConstraints(maxWidth: 260),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+            decoration: BoxDecoration(
+              color: mine ? kBlue.withOpacity(0.14) : kSurface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: mine ? kBlue.withOpacity(0.25) : kBorder),
             ),
+            child: Text(text, style: const TextStyle(fontSize: 13, color: kText, height: 1.4)),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ── Phone showcase (scroll-reveal) ─────────────────────────────────────────────
+class _PhoneShowcase extends StatelessWidget {
+  const _PhoneShowcase();
+
+  static const _callouts = [
+    (Icons.touch_app_outlined, 'Report a repair in three taps', 'Snap a photo, describe it, send. Your landlord sees it instantly.'),
+    (Icons.schedule_outlined, 'See the engineer’s ETA', 'Track the visit and the fix without a single phone call.'),
+    (Icons.notifications_active_outlined, 'Get notified at every step', 'Quote accepted, visit booked, job done — you always know.'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final mobile = kIsMobile(context);
+
+    final copy = Column(
+      crossAxisAlignment: mobile ? CrossAxisAlignment.center : CrossAxisAlignment.start,
+      children: [
+        const Eyebrow('IN YOUR POCKET'),
+        const SizedBox(height: 16),
+        Text(
+          'The whole tenancy,\nin one app.',
+          textAlign: mobile ? TextAlign.center : TextAlign.start,
+          style: TextStyle(
+              fontSize: mobile ? 30 : 40, fontWeight: FontWeight.w700, color: kText, letterSpacing: -1.2, height: 1.1),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          'Abode works in any browser, on any device — your phone included. Native apps are on the way.',
+          textAlign: mobile ? TextAlign.center : TextAlign.start,
+          style: const TextStyle(fontSize: 16, color: kSub, height: 1.55),
+        ),
+        const SizedBox(height: 28),
+        ..._callouts.map((c) => Padding(
+              padding: const EdgeInsets.only(bottom: 18),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                  width: 38, height: 38,
+                  decoration: BoxDecoration(color: kGreen.withOpacity(0.12), borderRadius: BorderRadius.circular(10)),
+                  child: Icon(c.$1, color: kGreen, size: 19),
+                ),
+                const SizedBox(width: 14),
+                Flexible(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(c.$2, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: kText)),
+                    const SizedBox(height: 3),
+                    Text(c.$3, style: const TextStyle(fontSize: 13.5, color: kSub, height: 1.5)),
+                  ]),
+                ),
+              ]),
+            )),
+        const SizedBox(height: 8),
+        const AppStoreButtons(),
+      ],
+    );
+
+    final phone = PhoneFrame(child: const TenantHomeScreenMock());
+
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(vertical: mobile ? 64 : 100),
+      child: MaxWidthBox(
+        child: RevealOnScroll(
+          child: mobile
+              ? Column(children: [copy, const SizedBox(height: 44), phone])
+              : Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                  Expanded(flex: 6, child: copy),
+                  const SizedBox(width: 64),
+                  Expanded(flex: 5, child: Center(child: phone)),
+                ]),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Roles ───────────────────────────────────────────────────────────────────
+class _Roles extends StatelessWidget {
+  const _Roles();
+
+  @override
+  Widget build(BuildContext context) {
+    final mobile = kIsMobile(context);
+    const cards = [
+      _RoleCard(bg: Color(0xFF0D1B33), glow: kBlue, icon: Icons.home_work_outlined, label: 'Landlord',
+          bullets: ['Every property and document in one dashboard', 'Approve repairs and compliance in-app', 'Alerts before deadlines hit'], badge: 'First property free'),
+      _RoleCard(bg: Color(0xFF0A1E12), glow: kGreen, icon: Icons.person_outline_rounded, label: 'Tenant',
+          bullets: ['Report a repair in seconds, track it to done', 'Every tenancy document in your pocket', 'Know your rights, deposit and notice'], badge: 'Free forever', badgeFree: true),
+      _RoleCard(bg: Color(0xFF221200), glow: kOrange, icon: Icons.build_outlined, label: 'Contractor',
+          bullets: ['Get matched to jobs in your trade and area', 'Quote, invoice and get paid in-app', 'Keep 96% — no monthly fee'], badge: '4% per job'),
+      _RoleCard(bg: Color(0xFF130A22), glow: kPurple, icon: Icons.shield_outlined, label: 'Agent',
+          bullets: ['Manage portfolios across every client', 'Arrears, inspections and agreements', 'Spot compliance risk at a glance'], badge: 'Subscription'),
+    ];
+
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: mobile ? 64 : 100),
+      child: MaxWidthBox(
+        child: Column(children: [
+          const SplitHeader(
+            eyebrow: 'WHO IT’S FOR',
+            title: 'Everyone you rent with,\nin the same place.',
+            supporting: 'Four roles, one shared source of truth — so the same repair, '
+                'document or message never gets retyped four times.'),
+          const SizedBox(height: 48),
+          LayoutBuilder(builder: (context, c) {
+            const gap = 16.0;
+            final cols = c.maxWidth >= 900 ? 4 : (c.maxWidth >= 520 ? 2 : 1);
+            final w = (c.maxWidth - gap * (cols - 1)) / cols;
+            return Wrap(
+              spacing: gap, runSpacing: gap,
+              children: cards.map((card) => SizedBox(width: w, child: card)).toList(),
+            );
+          }),
+        ]),
       ),
     );
   }
 }
 
 class _RoleCard extends StatelessWidget {
-  final _RoleData data;
-  const _RoleCard({required this.data});
+  final Color bg, glow;
+  final IconData icon;
+  final String label, badge;
+  final List<String> bullets;
+  final bool badgeFree;
+  const _RoleCard({
+    required this.bg, required this.glow, required this.icon, required this.label,
+    required this.bullets, required this.badge, this.badgeFree = false,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final colors = _roleColors[data.id]!;
-    final isAgent = data.id == 'agent';
-
-    Color badgeBg;
-    Color badgeText;
-    switch (data.badgeType) {
-      case 'free':
-        badgeBg = const Color(0xFF6ECF6E).withValues(alpha: 0.2);
-        badgeText = _C.greenLight;
-        break;
-      case 'cut':
-        badgeBg = const Color(0xFFFB923C).withValues(alpha: 0.25);
-        badgeText = const Color(0xFFFB923C);
-        break;
-      default:
-        badgeBg = Colors.white.withValues(alpha: 0.1);
-        badgeText = Colors.white.withValues(alpha: 0.5);
-    }
-
-    return GestureDetector(
-      onTap: () => context.go(AppRoutes.auth),
-      child: Container(
-        clipBehavior: Clip.hardEdge,
-        decoration: BoxDecoration(
-          color: colors.bg,
-          borderRadius: BorderRadius.circular(16),
+    return Container(
+      padding: const EdgeInsets.all(26),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16), border: Border.all(color: glow.withOpacity(0.15))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Container(
+          width: 44, height: 44,
+          decoration: BoxDecoration(color: glow.withOpacity(0.15), borderRadius: BorderRadius.circular(10)),
+          child: Icon(icon, color: glow, size: 22)),
+        const SizedBox(height: 18),
+        Text(label, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: kText, letterSpacing: -0.3)),
+        const SizedBox(height: 16),
+        ...bullets.map((b) => Padding(
+              padding: const EdgeInsets.only(bottom: 11),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Padding(padding: const EdgeInsets.only(top: 9), child: Container(width: 12, height: 2, color: glow)),
+                const SizedBox(width: 10),
+                Expanded(child: Text(b, style: const TextStyle(fontSize: 13.5, color: kSub, height: 1.5))),
+              ]),
+            )),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: badgeFree ? kGreen.withOpacity(0.15) : Colors.white.withOpacity(0.06),
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(color: badgeFree ? kGreen.withOpacity(0.3) : Colors.white.withOpacity(0.08))),
+          child: Text(badge, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: badgeFree ? kGreen : kSub)),
         ),
-        child: Stack(
-          children: [
-            // Glow
-            Positioned(
-              bottom: -18,
-              right: -18,
-              child: Container(
-                width: 70,
-                height: 70,
-                decoration: BoxDecoration(
-                  color: colors.glow.withValues(alpha: 0.18),
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
-            // Content
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Icon wrap
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: isAgent ? 0.08 : 0.13),
-                      borderRadius: BorderRadius.circular(11),
-                    ),
-                    child: Center(
-                      child: CustomPaint(
-                        size: const Size(18, 18),
-                        painter: data.iconPainter(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    data.label,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                      letterSpacing: -0.2,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    data.desc,
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.white.withValues(alpha: 0.6),
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: badgeBg,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      data.badge,
-                      style: TextStyle(
-                        fontSize: 9,
-                        fontWeight: FontWeight.w700,
-                        color: badgeText,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            // Arrow
-            Positioned(
-              bottom: 14,
-              right: 14,
-              child: Container(
-                width: 20,
-                height: 20,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                ),
-                child: Center(
-                  child: CustomPaint(
-                    size: const Size(10, 10),
-                    painter: _ArrowPainter(),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+      ]),
     );
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  How it works
-// ─────────────────────────────────────────────────────────────────────────────
-
+// ── How it works ──────────────────────────────────────────────────────────────
 class _HowItWorks extends StatelessWidget {
-  const _HowItWorks();
-
-  static const _steps = [
-    ('1', 'Create your account', 'Pick your role, verify your email \u2014 takes under a minute.'),
-    ('2', 'Add your property', 'Landlords add tenancies and invite tenants directly by email.'),
-    ('3', 'Everything flows', 'Incidents, quotes, documents \u2014 all in one thread, in real time.'),
-  ];
+  const _HowItWorks({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final mobile = kIsMobile(context);
+    const steps = [
+      ('01', 'Create your account', 'Sign up in under a minute and pick your role. No card, no setup call.'),
+      ('02', 'Add your properties', 'Add a property and invite your tenant. Contractors and agents connect automatically.'),
+      ('03', 'Run everything from one place', 'Repairs, compliance, documents, messages and payments — all in one dashboard.'),
+    ];
+
+    final stepWidgets = steps.map((s) => _Step(n: s.$1, title: s.$2, desc: s.$3)).toList();
+
     return Container(
-      decoration: const BoxDecoration(
-        color: _C.bgSurface,
-        border: Border(top: BorderSide(color: _C.border, width: 0.5)),
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(vertical: mobile ? 64 : 100),
+      decoration: BoxDecoration(
+        color: kSurface.withOpacity(0.4),
+        border: const Border(top: BorderSide(color: kBorder), bottom: BorderSide(color: kBorder)),
       ),
-      padding: const EdgeInsets.all(26),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'HOW IT WORKS',
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: _C.textMuted,
-              letterSpacing: 0.8,
-            ),
-          ),
-          const SizedBox(height: 16),
-          ...List.generate(_steps.length * 2 - 1, (i) {
-            if (i.isOdd) {
-              // Connector
-              return Padding(
-                padding: const EdgeInsets.only(left: 12),
-                child: Container(width: 1, height: 16, color: _C.border),
-              );
-            }
-            final step = _steps[i ~/ 2];
-            return Padding(
-              padding: EdgeInsets.only(top: i > 0 ? 16 : 0),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    width: 26,
-                    height: 26,
-                    decoration: const BoxDecoration(
-                      color: _C.green,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Center(
-                      child: Text(
-                        step.$1,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          step.$2,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: _C.textPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          step.$3,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: _C.textMuted,
-                            height: 1.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }),
-        ],
+      child: MaxWidthBox(
+        child: Column(children: [
+          const SplitHeader(
+            eyebrow: 'HOW IT WORKS',
+            title: 'Set up in minutes,\nnot weekends.',
+            supporting: 'No card, no setup call, nothing to migrate. Add a property, '
+                'invite your tenant, and the rest connects itself.'),
+          const SizedBox(height: 56),
+          if (mobile)
+            Column(children: [
+              for (var i = 0; i < stepWidgets.length; i++)
+                Padding(padding: const EdgeInsets.only(bottom: 32), child: stepWidgets[i]),
+            ])
+          else
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (var i = 0; i < stepWidgets.length; i++) ...[
+                if (i > 0) const SizedBox(width: 40),
+                Expanded(child: stepWidgets[i]),
+              ],
+            ]),
+        ]),
       ),
     );
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  Testimonial
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _Testimonial extends StatelessWidget {
-  const _Testimonial();
+class _Step extends StatelessWidget {
+  final String n, title, desc;
+  const _Step({required this.n, required this.title, required this.desc});
 
   @override
   Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(n, style: TextStyle(fontSize: 56, fontWeight: FontWeight.w800, color: kGreen.withOpacity(0.3), letterSpacing: -2, height: 1)),
+      const SizedBox(height: 16),
+      Container(height: 1, width: 40, color: kBorder),
+      const SizedBox(height: 20),
+      Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: kText, letterSpacing: -0.3)),
+      const SizedBox(height: 10),
+      Text(desc, style: const TextStyle(fontSize: 15, color: kSub, height: 1.6)),
+    ]);
+  }
+}
+
+// (Scenario cards intentionally omitted from the landing page — the
+// before/after and manifesto are this page's distinctive beats. Scenarios
+// still live on the individual role pages.)
+
+// ── Download band ─────────────────────────────────────────────────────────────
+class _DownloadBand extends StatelessWidget {
+  const _DownloadBand();
+
+  @override
+  Widget build(BuildContext context) {
+    final mobile = kIsMobile(context);
     return Container(
-      decoration: const BoxDecoration(
-        color: _C.bgPage,
-        border: Border(top: BorderSide(color: _C.border, width: 0.5)),
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(vertical: mobile ? 56 : 80),
+      decoration: BoxDecoration(
+        color: kSurface.withOpacity(0.4),
+        border: const Border(top: BorderSide(color: kBorder), bottom: BorderSide(color: kBorder)),
       ),
-      padding: const EdgeInsets.all(26),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'WHAT PEOPLE SAY',
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              color: _C.textMuted,
-              letterSpacing: 0.8,
-            ),
-          ),
-          const SizedBox(height: 14),
+      child: MaxWidthBox(
+        child: Column(children: [
           Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: _C.bgSurface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: _C.border, width: 0.5),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Stars
-                Row(
-                  children: List.generate(
-                    5,
-                    (_) => Padding(
-                      padding: const EdgeInsets.only(right: 2),
-                      child: CustomPaint(
-                        size: const Size(10, 10),
-                        painter: _StarPainter(),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                // Quote
-                RichText(
-                  text: const TextSpan(
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: _C.textPrimary,
-                      height: 1.6,
-                    ),
-                    children: [
-                      TextSpan(
-                        text:
-                            '\u201CI used to spend my Sunday evenings chasing contractors. ',
-                      ),
-                      TextSpan(
-                        text: 'Flow cut that down to nothing.',
-                        style: TextStyle(color: _C.green),
-                      ),
-                      TextSpan(text: ' Everything\u2019s just there.\u201D'),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                // Author
-                Row(
-                  children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF1E3A5F),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Center(
-                        child: Text(
-                          'MK',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: const [
-                        Text(
-                          'Marcus K.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: _C.textPrimary,
-                          ),
-                        ),
-                        Text(
-                          'Landlord \u00B7 6 properties',
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: _C.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-//  Bottom CTA
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _BottomCta extends StatelessWidget {
-  const _BottomCta();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: _C.darkBg,
-      padding: const EdgeInsets.fromLTRB(20, 32, 20, 36),
-      child: Column(
-        children: [
-          // Headline
-          RichText(
-            textAlign: TextAlign.center,
-            text: const TextSpan(
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
-                height: 1.12,
-                letterSpacing: -0.6,
-              ),
-              children: [
-                TextSpan(text: 'Stop chasing.\n'),
-                TextSpan(
-                  text: 'Start flowing.',
-                  style: TextStyle(color: _C.greenLight),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Free for tenants. Straightforward pricing for everyone else.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12,
-              color: _C.darkMuted,
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 22),
-
-          // CTA
-          GestureDetector(
-            onTap: () => context.go(AppRoutes.auth),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 15),
-              decoration: BoxDecoration(
-                color: _C.green,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Center(
-                child: Text(
-                  'Get started',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ),
-          ),
+            width: 56, height: 56,
+            decoration: BoxDecoration(color: kGreen.withOpacity(0.12), borderRadius: BorderRadius.circular(16)),
+            child: const Icon(Icons.phone_iphone_rounded, color: kGreen, size: 28)),
+          const SizedBox(height: 20),
+          Text('Take Abode with you.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: mobile ? 28 : 36, fontWeight: FontWeight.w700, color: kText, letterSpacing: -1.0)),
           const SizedBox(height: 12),
-          GestureDetector(
-            onTap: () => context.go(AppRoutes.auth),
-            child: const Text(
-              'Already have an account? Sign in',
-              style: TextStyle(fontSize: 11, color: _C.darkSubtle),
-            ),
-          ),
-        ],
+          const Text('Open it on your phone\'s browser today — your whole tenancy in your pocket. Native apps are coming soon.',
+              textAlign: TextAlign.center, style: TextStyle(fontSize: 15.5, color: kSub, height: 1.5)),
+          const SizedBox(height: 28),
+          const Center(child: AppStoreButtons()),
+        ]),
       ),
     );
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  Footer
-// ─────────────────────────────────────────────────────────────────────────────
-
-class _Footer extends StatelessWidget {
-  const _Footer();
+// ── Final CTA ─────────────────────────────────────────────────────────────────
+class _Cta extends StatelessWidget {
+  const _Cta();
 
   @override
   Widget build(BuildContext context) {
+    final mobile = kIsMobile(context);
     return Container(
-      padding: const EdgeInsets.all(16),
+      width: double.infinity,
+      padding: EdgeInsets.symmetric(vertical: mobile ? 72 : 100),
       decoration: const BoxDecoration(
-        color: _C.darkBg,
-        border: Border(top: BorderSide(color: _C.darkBorder, width: 0.5)),
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF0E1A12), kBg]),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
-            children: [
-              const _FlowLogo(size: 18),
-              const SizedBox(width: 6),
-              const Text(
-                'Flow',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: _C.darkMuted,
-                ),
-              ),
-            ],
-          ),
-          Row(
-            children: const [
-              Text('Privacy', style: TextStyle(fontSize: 10, color: _C.darkSubtle)),
-              SizedBox(width: 12),
-              Text('Terms', style: TextStyle(fontSize: 10, color: _C.darkSubtle)),
-              SizedBox(width: 12),
-              Text('Contact', style: TextStyle(fontSize: 10, color: _C.darkSubtle)),
-            ],
-          ),
-        ],
+      child: MaxWidthBox(
+        child: Column(children: [
+          Text('Your properties deserve\nbetter than a group chat.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: mobile ? 32 : 48, fontWeight: FontWeight.w700, color: kText, letterSpacing: -1.5, height: 1.1)),
+          const SizedBox(height: 18),
+          const Text(
+            'Join the landlords, tenants and contractors already running\ntheir rentals the calm way. Free to start — no card required.',
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 17, color: kSub, height: 1.5)),
+          const SizedBox(height: 32),
+          CtaButton(label: 'Get started free', onTap: () => context.go(AppRoutes.auth)),
+          const SizedBox(height: 16),
+          const Text('Free forever for tenants · First property free, then from £3.50/mo each · Cancel any time',
+              textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: kMuted)),
+        ]),
       ),
     );
   }

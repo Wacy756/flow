@@ -20,16 +20,29 @@ class TenantProfile {
     this.bankAccountNumber,
   });
 
-  factory TenantProfile.fromJson(Map<String, dynamic> json) => TenantProfile(
-        id: json['id'] as String?,
-        fullName: (json['full_name'] ?? json['fullName']) as String?,
-        email: json['email'] as String?,
-        status: json['status'] as String?,
-        referencingStatus: json['referencing_status'] as String?,
-        bankAccountName:   json['bank_account_name'] as String?,
-        bankSortCode:      json['bank_sort_code'] as String?,
-        bankAccountNumber: json['bank_account_number'] as String?,
-      );
+  factory TenantProfile.fromJson(Map<String, dynamic> json) {
+    // Bank details live in the bank_details table (embedded), with a fallback
+    // to the legacy flat columns for any cached/old payloads.
+    final bank = json['bank_details'];
+    final bankMap = bank is Map
+        ? Map<String, dynamic>.from(bank)
+        : (bank is List && bank.isNotEmpty
+            ? Map<String, dynamic>.from(bank.first as Map)
+            : const <String, dynamic>{});
+    return TenantProfile(
+      id: json['id'] as String?,
+      fullName: (json['full_name'] ?? json['fullName']) as String?,
+      email: json['email'] as String?,
+      status: json['status'] as String?,
+      referencingStatus: json['referencing_status'] as String?,
+      bankAccountName:
+          (bankMap['account_name'] ?? json['bank_account_name']) as String?,
+      bankSortCode:
+          (bankMap['sort_code'] ?? json['bank_sort_code']) as String?,
+      bankAccountNumber:
+          (bankMap['account_number'] ?? json['bank_account_number']) as String?,
+    );
+  }
 }
 
 class Tenancy {

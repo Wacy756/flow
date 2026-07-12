@@ -1,3 +1,4 @@
+import 'package:flow_app/core/widgets/adaptive_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
@@ -8,12 +9,14 @@ import '../models/contractor_profile.dart';
 import '../models/service_area.dart';
 import '../providers/dashboard_providers.dart';
 import 'service_area_map_widget.dart';
+import '../../../core/theme/app_colors.dart';
+import 'package:flow_app/core/widgets/abode_toast.dart';
 
 void showContractorSetupSheet(
   BuildContext context, {
   ContractorDetails? existing,
 }) {
-  showModalBottomSheet(
+  showAdaptiveSheet(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
@@ -32,6 +35,8 @@ class _ContractorSetupSheet extends ConsumerStatefulWidget {
 
 class _ContractorSetupSheetState
     extends ConsumerState<_ContractorSetupSheet> {
+  AbodePalette get p => AbodePalette.of(context);
+
   late List<String> _selectedWorkTypes;
   late List<ServiceArea> _serviceAreas;
   ServiceArea? _previewArea;
@@ -57,8 +62,6 @@ class _ContractorSetupSheetState
   }
 
   // -------------------------------------------------------------------------
-  // Geolocator
-  // -------------------------------------------------------------------------
 
   Future<void> _useMyLocation() async {
     setState(() => _gettingLocation = true);
@@ -70,46 +73,45 @@ class _ContractorSetupSheetState
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-                content: Text('Location permission denied.'),
-                backgroundColor: Colors.red),
-          );
+          showAbodeToast(context, 'Location permission denied.', isError: true);
         }
+        setState(() => _gettingLocation = false);
         return;
       }
-
-      final pos = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.medium,
-      );
+      final position = await Geolocator.getCurrentPosition();
       if (mounted) {
         setState(() {
-          _deviceLocation = LatLng(pos.latitude, pos.longitude);
-          _previewArea = ServiceArea(
-            name: _areaNameController.text.trim().isEmpty
-                ? 'Area ${_serviceAreas.length + 1}'
-                : _areaNameController.text.trim(),
-            lat: pos.latitude,
-            lng: pos.longitude,
-            radius: _radiusMiles * 1609.34,
-          );
+          _deviceLocation = LatLng(position.latitude, position.longitude);
+          _gettingLocation = false;
         });
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text('Could not get location: $e'),
-              backgroundColor: Colors.red),
-        );
+        setState(() => _gettingLocation = false);
+        showAbodeToast(context, 'Could not get location.', isError: true);
       }
-    } finally {
-      if (mounted) setState(() => _gettingLocation = false);
     }
   }
 
   // -------------------------------------------------------------------------
-  // Map interaction
+
+  Future<void> _save() async {
+    if (_selectedWorkTypes.isEmpty) {
+      showAbodeToast(context, 'Please select at least one work type.', isError: true);
+      return;
+    }
+    if (_serviceAreas.isEmpty) {
+      showAbodeToast(context, 'Please add at least one service area.', isError: true);
+      return;
+    }
+
+    final ok = await ref.read(saveContractorDetailsProvider.notifier).save(
+          workTypes: _selectedWorkTypes,
+          serviceAreas: _serviceAreas,
+        );
+    if (ok && mounted) Navigator.of(context).pop();
+  }
+
   // -------------------------------------------------------------------------
 
   void _onMapTap(LatLng latLng) {
@@ -122,6 +124,7 @@ class _ContractorSetupSheetState
         lng: latLng.longitude,
         radius: _radiusMiles * 1609.34,
       );
+      _editingIndex = null;
     });
   }
 
@@ -129,26 +132,33 @@ class _ContractorSetupSheetState
     setState(() {
       _radiusMiles = miles;
       if (_previewArea != null) {
-        _previewArea = _previewArea!.copyWith(radius: miles * 1609.34);
+        _previewArea = ServiceArea(
+          name: _previewArea!.name,
+          lat: _previewArea!.lat,
+          lng: _previewArea!.lng,
+          radius: miles * 1609.34,
+        );
       }
     });
   }
 
   void _confirmArea() {
     if (_previewArea == null) return;
-    final named = _previewArea!.copyWith(
-      name: _areaNameController.text.trim().isEmpty
-          ? 'Area ${_serviceAreas.length + 1}'
-          : _areaNameController.text.trim(),
+    final name = _areaNameController.text.trim();
+    final area = ServiceArea(
+      name: name.isEmpty ? 'Area ${_serviceAreas.length + 1}' : name,
+      lat: _previewArea!.lat,
+      lng: _previewArea!.lng,
+      radius: _radiusMiles * 1609.34,
     );
     setState(() {
       if (_editingIndex != null) {
-        _serviceAreas[_editingIndex!] = named;
+        _serviceAreas[_editingIndex!] = area;
+        _editingIndex = null;
       } else {
-        _serviceAreas.add(named);
+        _serviceAreas.add(area);
       }
       _previewArea = null;
-      _editingIndex = null;
       _areaNameController.clear();
       _radiusMiles = 5;
     });
@@ -159,7 +169,6 @@ class _ContractorSetupSheetState
       _previewArea = null;
       _editingIndex = null;
       _areaNameController.clear();
-      _radiusMiles = 5;
     });
   }
 
@@ -168,50 +177,27 @@ class _ContractorSetupSheetState
     setState(() {
       _editingIndex = index;
       _areaNameController.text = area.name;
-      _radiusMiles = (area.radius / 1609.34).roundToDouble();
+      _radiusMiles = area.radiusMiles;
       _previewArea = area;
     });
   }
 
   void _removeArea(int index) {
-    setState(() => _serviceAreas.removeAt(index));
+    setState(() {
+      _serviceAreas.removeAt(index);
+      if (_editingIndex == index) {
+        _editingIndex = null;
+        _previewArea = null;
+        _areaNameController.clear();
+      }
+    });
   }
 
-  // -------------------------------------------------------------------------
-  // Save
-  // -------------------------------------------------------------------------
-
-  Future<void> _save() async {
-    if (_selectedWorkTypes.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Please select at least one work type.'),
-            backgroundColor: Colors.red),
-      );
-      return;
-    }
-    if (_serviceAreas.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Please add at least one service area.'),
-            backgroundColor: Colors.red),
-      );
-      return;
-    }
-
-    final ok = await ref.read(saveContractorDetailsProvider.notifier).save(
-          workTypes: _selectedWorkTypes,
-          serviceAreas: _serviceAreas,
-        );
-    if (ok && mounted) Navigator.of(context).pop();
-  }
-
-  // -------------------------------------------------------------------------
-  // Build
   // -------------------------------------------------------------------------
 
   @override
   Widget build(BuildContext context) {
+    final p = AbodePalette.of(context);
     final saveState = ref.watch(saveContractorDetailsProvider);
     final isSaving = saveState.isLoading;
 
@@ -220,8 +206,8 @@ class _ContractorSetupSheetState
       minChildSize: 0.6,
       maxChildSize: 0.97,
       builder: (_, controller) => Container(
-        decoration: const BoxDecoration(
-          color: AppTheme.surface,
+        decoration:  BoxDecoration(
+          color: p.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: Column(
@@ -232,7 +218,7 @@ class _ContractorSetupSheetState
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: AppTheme.borderLight,
+                  color: p.border,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -248,7 +234,7 @@ class _ContractorSetupSheetState
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      gradient: AppTheme.roleGradient('contractor'),
+                      color: AppTheme.contractorBg,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Icon(Icons.construction_outlined,
@@ -263,16 +249,16 @@ class _ContractorSetupSheetState
                           widget.existing?.isSetUp ?? false
                               ? 'Edit Service Details'
                               : 'Set Up Your Profile',
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
+                          style:  TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: p.text,
+                            letterSpacing: -0.4,
+                          ),
                         ),
                         Text(
                           'Select work types and set your service areas.',
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall,
+                          style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
                     ),
@@ -287,7 +273,7 @@ class _ContractorSetupSheetState
                 controller: controller,
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
                 children: [
-                  // ── Work types ──────────────────────────────────────────
+                  // Work types
                   _sectionLabel('What type of work do you do?'),
                   const SizedBox(height: 10),
                   Wrap(
@@ -309,13 +295,14 @@ class _ContractorSetupSheetState
                               horizontal: 14, vertical: 8),
                           decoration: BoxDecoration(
                             color: selected
-                                ? AppTheme.contractorColor
-                                : AppTheme.background,
+                                ? p.green
+                                : p.bg,
                             borderRadius: BorderRadius.circular(20),
                             border: Border.all(
                               color: selected
-                                  ? AppTheme.contractorColor
-                                  : AppTheme.borderLight,
+                                  ? p.green
+                                  : p.border,
+                              width: selected ? 1.0 : 0.5,
                             ),
                           ),
                           child: Text(
@@ -325,7 +312,7 @@ class _ContractorSetupSheetState
                               fontWeight: FontWeight.w600,
                               color: selected
                                   ? Colors.white
-                                  : AppTheme.textSecondary,
+                                  : p.sub,
                             ),
                           ),
                         ),
@@ -334,7 +321,7 @@ class _ContractorSetupSheetState
                   ),
                   const SizedBox(height: 28),
 
-                  // ── Service areas ────────────────────────────────────────
+                  // Service areas
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -342,17 +329,18 @@ class _ContractorSetupSheetState
                       TextButton.icon(
                         onPressed: _gettingLocation ? null : _useMyLocation,
                         icon: _gettingLocation
-                            ? const SizedBox(
+                            ?  SizedBox(
                                 width: 12,
                                 height: 12,
                                 child: CircularProgressIndicator(
-                                    strokeWidth: 2),
+                                    strokeWidth: 2,
+                                    color: p.green),
                               )
                             : const Icon(Icons.my_location, size: 14),
                         label: const Text('My Location',
                             style: TextStyle(fontSize: 12)),
                         style: TextButton.styleFrom(
-                          foregroundColor: const Color(0xFF2563EB),
+                          foregroundColor: p.green,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
                       ),
@@ -362,8 +350,8 @@ class _ContractorSetupSheetState
                     _previewArea != null
                         ? 'Configure the area below, then tap "Add".'
                         : 'Tap the map to drop a pin and add a service area.',
-                    style: const TextStyle(
-                        fontSize: 12, color: AppTheme.textSecondary),
+                    style:  TextStyle(
+                        fontSize: 12, color: p.sub),
                   ),
                   const SizedBox(height: 10),
 
@@ -414,19 +402,20 @@ class _ContractorSetupSheetState
                       padding: const EdgeInsets.all(12),
                       margin: const EdgeInsets.only(bottom: 12),
                       decoration: BoxDecoration(
-                        color: Colors.red.shade50,
+                        color: p.bg,
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.red.shade200),
+                        border: Border.all(
+                            color: p.border, width: 0.5),
                       ),
                       child: Text(saveState.error.toString(),
                           style: TextStyle(
-                              color: Colors.red.shade700, fontSize: 13)),
+                              color: p.red, fontSize: 13)),
                     ),
 
                   // Save button
                   SizedBox(
                     width: double.infinity,
-                    height: 50,
+                    height: 52,
                     child: ElevatedButton.icon(
                       onPressed: isSaving ? null : _save,
                       icon: isSaving
@@ -439,17 +428,11 @@ class _ContractorSetupSheetState
                           : const Icon(Icons.check_circle_outline,
                               color: Colors.white),
                       label: Text(
-                        isSaving ? 'Saving…' : 'Save Details',
+                        isSaving ? 'Saving...' : 'Save Details',
                         style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w700,
                             fontSize: 15),
-                      ),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.contractorColor,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
                       ),
                     ),
                   ),
@@ -464,16 +447,14 @@ class _ContractorSetupSheetState
 
   Widget _sectionLabel(String text) => Text(
         text,
-        style: const TextStyle(
-          fontSize: 16,
+        style:  TextStyle(
+          fontSize: 14,
           fontWeight: FontWeight.w700,
-          color: AppTheme.textPrimary,
+          color: p.text,
         ),
       );
 }
 
-// ---------------------------------------------------------------------------
-// Preview configuration panel
 // ---------------------------------------------------------------------------
 
 class _PreviewPanel extends StatelessWidget {
@@ -495,12 +476,13 @@ class _PreviewPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AbodePalette.of(context);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFEFF6FF),
+        color: p.bg,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFBFDBFE)),
+        border: Border.all(color: p.border, width: 0.5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -510,15 +492,15 @@ class _PreviewPanel extends StatelessWidget {
             children: [
               Text(
                 isEditing ? 'Edit Service Area' : 'Configure New Area',
-                style: const TextStyle(
+                style:  TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF1E40AF)),
+                    color: p.text),
               ),
               GestureDetector(
                 onTap: onCancel,
-                child: const Icon(Icons.close,
-                    size: 18, color: Color(0xFF2563EB)),
+                child:  Icon(Icons.close,
+                    size: 18, color: p.muted),
               ),
             ],
           ),
@@ -527,22 +509,8 @@ class _PreviewPanel extends StatelessWidget {
           // Area name
           TextField(
             controller: nameController,
-            decoration: InputDecoration(
+            decoration: const InputDecoration(
               labelText: 'Area name (e.g. Central London)',
-              labelStyle:
-                  const TextStyle(color: Color(0xFF2563EB), fontSize: 12),
-              filled: true,
-              fillColor: Colors.white,
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFFBFDBFE)),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: const BorderSide(color: Color(0xFFBFDBFE)),
-              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -550,24 +518,31 @@ class _PreviewPanel extends StatelessWidget {
           // Radius slider
           Row(
             children: [
-              const Text('Radius: ',
-                  style: TextStyle(fontSize: 12, color: Color(0xFF1E40AF))),
+               Text('Radius: ',
+                  style: TextStyle(
+                      fontSize: 12, color: p.sub)),
               Text(
                 '${radiusMiles.round()} miles',
-                style: const TextStyle(
+                style:  TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF1E40AF)),
+                    color: p.text),
               ),
             ],
           ),
-          Slider(
-            value: radiusMiles,
-            min: 1,
-            max: 50,
-            divisions: 49,
-            activeColor: const Color(0xFF2563EB),
-            onChanged: onRadiusChange,
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              activeTrackColor: p.green,
+              thumbColor: p.green,
+              overlayColor: p.green.withValues(alpha: 0.1),
+            ),
+            child: Slider(
+              value: radiusMiles,
+              min: 1,
+              max: 50,
+              divisions: 49,
+              onChanged: onRadiusChange,
+            ),
           ),
           const SizedBox(height: 4),
 
@@ -577,7 +552,6 @@ class _PreviewPanel extends StatelessWidget {
             child: ElevatedButton(
               onPressed: onConfirm,
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF2563EB),
                 minimumSize: const Size(double.infinity, 40),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
@@ -585,10 +559,6 @@ class _PreviewPanel extends StatelessWidget {
               ),
               child: Text(
                 isEditing ? 'Update Area' : 'Add to Service Areas',
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13),
               ),
             ),
           ),
@@ -598,8 +568,6 @@ class _PreviewPanel extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Service area list tile
 // ---------------------------------------------------------------------------
 
 class _ServiceAreaTile extends StatelessWidget {
@@ -619,18 +587,18 @@ class _ServiceAreaTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AbodePalette.of(context);
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: isEditing
-            ? const Color(0xFFEFF6FF)
-            : const Color(0xFFFFF7ED),
+        color: isEditing ? p.green.withValues(alpha: 0.15) : p.bg,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: isEditing
-              ? const Color(0xFFBFDBFE)
-              : const Color(0xFFFED7AA),
+              ? p.green.withValues(alpha: 0.3)
+              : p.border,
+          width: 0.5,
         ),
       ),
       child: Row(
@@ -640,9 +608,11 @@ class _ServiceAreaTile extends StatelessWidget {
             height: 36,
             decoration: BoxDecoration(
               color: isEditing
-                  ? const Color(0xFFDBEAFE)
-                  : const Color(0xFFFFEDD5),
+                  ? p.green.withValues(alpha: 0.15)
+                  : p.surface,
               borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                  color: p.border, width: 0.5),
             ),
             child: Center(
               child: Text(
@@ -651,8 +621,8 @@ class _ServiceAreaTile extends StatelessWidget {
                   fontSize: 9,
                   fontWeight: FontWeight.w800,
                   color: isEditing
-                      ? const Color(0xFF2563EB)
-                      : AppTheme.contractorColor,
+                      ? p.green
+                      : p.sub,
                 ),
               ),
             ),
@@ -663,12 +633,14 @@ class _ServiceAreaTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(area.name,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w700, fontSize: 13)),
+                    style:  TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                        color: p.text)),
                 Text(
                   '${area.lat.toStringAsFixed(4)}, ${area.lng.toStringAsFixed(4)}',
-                  style: const TextStyle(
-                      fontSize: 10, color: AppTheme.textMuted),
+                  style:  TextStyle(
+                      fontSize: 10, color: p.muted),
                 ),
               ],
             ),
@@ -678,14 +650,14 @@ class _ServiceAreaTile extends StatelessWidget {
             icon: Icon(Icons.edit_outlined,
                 size: 18,
                 color: isEditing
-                    ? const Color(0xFF2563EB)
-                    : AppTheme.textMuted),
+                    ? p.green
+                    : p.muted),
             visualDensity: VisualDensity.compact,
           ),
           IconButton(
             onPressed: onDelete,
-            icon: const Icon(Icons.delete_outline,
-                size: 18, color: Colors.red),
+            icon: Icon(Icons.delete_outline,
+                size: 18, color: p.red),
             visualDensity: VisualDensity.compact,
           ),
         ],

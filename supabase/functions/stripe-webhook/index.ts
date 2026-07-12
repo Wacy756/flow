@@ -33,18 +33,36 @@ Deno.serve(async (req) => {
     // ── One-time payment events (clerk booking requests) ──────────────────────
     if (event.type === 'payment_intent.succeeded') {
       const pi = event.data.object as Stripe.PaymentIntent;
-      await supabase
-        .from('clerk_booking_requests')
-        .update({ payment_status: 'paid', booking_status: 'confirmed' })
-        .eq('stripe_payment_intent_id', pi.id);
+      // Checkout-created payments (web) carry booking_id in metadata; the
+      // booking row has no payment intent id yet in that flow.
+      const bookingId = pi.metadata?.booking_id;
+      if (bookingId) {
+        await supabase
+          .from('clerk_booking_requests')
+          .update({ payment_status: 'paid', booking_status: 'confirmed', stripe_payment_intent_id: pi.id })
+          .eq('id', bookingId);
+      } else {
+        await supabase
+          .from('clerk_booking_requests')
+          .update({ payment_status: 'paid', booking_status: 'confirmed' })
+          .eq('stripe_payment_intent_id', pi.id);
+      }
     }
 
     if (event.type === 'payment_intent.payment_failed') {
       const pi = event.data.object as Stripe.PaymentIntent;
-      await supabase
-        .from('clerk_booking_requests')
-        .update({ payment_status: 'failed' })
-        .eq('stripe_payment_intent_id', pi.id);
+      const bookingId = pi.metadata?.booking_id;
+      if (bookingId) {
+        await supabase
+          .from('clerk_booking_requests')
+          .update({ payment_status: 'failed', stripe_payment_intent_id: pi.id })
+          .eq('id', bookingId);
+      } else {
+        await supabase
+          .from('clerk_booking_requests')
+          .update({ payment_status: 'failed' })
+          .eq('stripe_payment_intent_id', pi.id);
+      }
     }
 
     // ── Subscription events ───────────────────────────────────────────────────

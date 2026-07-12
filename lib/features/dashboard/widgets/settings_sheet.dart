@@ -60,7 +60,8 @@ class _SettingsSheetState extends ConsumerState<_SettingsSheet> {
   @override
   Widget build(BuildContext context) {
     final p         = AbodePalette.of(context);
-    final isDark    = ref.watch(themeModeProvider) == ThemeMode.dark;
+    ref.watch(themeModeProvider); // rebuild when the mode changes
+    final isDark    = Theme.of(context).brightness == Brightness.dark;
     final profileAsync = ref.watch(currentProfileProvider);
 
     return SafeArea(

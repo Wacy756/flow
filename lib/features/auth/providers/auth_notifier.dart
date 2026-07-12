@@ -1,6 +1,6 @@
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-import '../../../core/supabase/supabase_client.dart';
+import 'package:flow_app/core/supabase/supabase_client.dart';
 
 part 'auth_notifier.g.dart';
 
@@ -91,6 +91,17 @@ class AuthNotifier extends _$AuthNotifier {
   }
 
   void reset() => state = const AuthState();
+
+  Future<void> sendPasswordReset(String email) async {
+    state = state.copyWith(status: AuthStatus.loading);
+    try {
+      await supabase.auth.resetPasswordForEmail(email.trim());
+      state = state.copyWith(status: AuthStatus.confirmEmail);
+    } catch (e) {
+      state = state.copyWith(
+          status: AuthStatus.error, errorMessage: _friendly(e));
+    }
+  }
 
   String _friendly(Object e) {
     final raw = e.toString().toLowerCase();

@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show FunctionException;
 
 import '../../../core/supabase/supabase_client.dart';
 import '../models/application.dart';
@@ -124,8 +125,14 @@ Future<UserProfile?> currentProfile(Ref ref) async {
 
   final data = await supabase
       .from('profiles')
-      .select('full_name, role, onboarding_completed, phone, avatar_url, bank_account_name, bank_sort_code, bank_account_number, is_admin')
+      .select('full_name, role, onboarding_completed, phone, avatar_url, is_admin')
       .eq('id', user.id)
+      .maybeSingle();
+
+  final bank = await supabase
+      .from('bank_details')
+      .select('account_name, sort_code, account_number')
+      .eq('profile_id', user.id)
       .maybeSingle();
 
   if (data == null) {
@@ -145,9 +152,9 @@ Future<UserProfile?> currentProfile(Ref ref) async {
     email: user.email,
     phone: data['phone'] as String?,
     avatarUrl: data['avatar_url'] as String?,
-    bankAccountName: data['bank_account_name'] as String?,
-    bankSortCode: data['bank_sort_code'] as String?,
-    bankAccountNumber: data['bank_account_number'] as String?,
+    bankAccountName: bank?['account_name'] as String?,
+    bankSortCode: bank?['sort_code'] as String?,
+    bankAccountNumber: bank?['account_number'] as String?,
     onboardingCompleted: data['onboarding_completed'] as bool? ?? false,
     isAdmin: data['is_admin'] as bool? ?? false,
   );
@@ -1010,7 +1017,7 @@ Future<List<Tenancy>> tenantTenancies(Ref ref) async {
   const selectClause =
       '*, landlord_id, '
       'landlord:profiles!landlord_id('
-        'full_name, email, bank_account_name, bank_sort_code, bank_account_number'
+        'full_name, email, bank_details(account_name, sort_code, account_number)'
       '), '
       'property:properties!property_id('
         'address_line_1, address_line_2, address_line_3, town, postcode, '
@@ -1098,12 +1105,13 @@ class HoldingDeposit extends _$HoldingDeposit {
     try {
       final user = supabase.auth.currentUser!;
 
-      // Save bank details to profile (once)
-      await supabase.from('profiles').update({
-        'bank_account_name':   bankAccountName,
-        'bank_sort_code':      sortCode,
-        'bank_account_number': accountNumber,
-      }).eq('id', user.id);
+      // Save bank details (once)
+      await supabase.from('bank_details').upsert({
+        'profile_id':     user.id,
+        'account_name':   bankAccountName,
+        'sort_code':      sortCode,
+        'account_number': accountNumber,
+      }, onConflict: 'profile_id');
 
       // Create holding deposit request on tenancy
       await supabase.from('tenancies').update({
@@ -2454,11 +2462,12 @@ class SaveContractorDetails extends _$SaveContractorDetails {
     final user = supabase.auth.currentUser;
     if (user == null) throw Exception('Not logged in');
     try {
-      await supabase.from('profiles').update({
-        'bank_account_name':   bankAccountName,
-        'bank_sort_code':      sortCode,
-        'bank_account_number': accountNumber,
-      }).eq('id', user.id);
+      await supabase.from('bank_details').upsert({
+        'profile_id':     user.id,
+        'account_name':   bankAccountName,
+        'sort_code':      sortCode,
+        'account_number': accountNumber,
+      }, onConflict: 'profile_id');
       ref.invalidate(currentProfileProvider);
     } catch (e, st) {
       dev.log('saveBankDetails error', error: e, stackTrace: st, name: 'dashboard');
@@ -3117,7 +3126,7 @@ class ServeSection13Notice extends _$ServeSection13Notice {
       await supabase.from('tenancies').update({
         'next_rent_review_date': effectiveDate.toIso8601String(),
         'last_rent_increase_date': today.toIso8601String(),
-      }).eq('tenancy_id', tenancyId);
+      }).eq('id', tenancyId);
       ref.invalidate(landlordTenanciesProvider);
       ref.invalidate(landlordRentReviewsProvider);
       ref.invalidate(landlordAlertsProvider);
@@ -3633,7 +3642,7 @@ class RespondToPetRequest extends _$RespondToPetRequest {
       if (status == 'approved' || status == 'conditionally_approved') {
         await supabase.from('tenancies')
             .update({'pet_permitted': true})
-            .eq('tenancy_id', tenancyId);
+            .eq('id', tenancyId);
       }
       ref.invalidate(landlordPetRequestsProvider);
       ref.invalidate(landlordTenanciesProvider);
@@ -3656,24 +3665,69 @@ class SetupDirectDebit extends _$SetupDirectDebit {
 
   Future<String?> setup(String tenancyId) async {
     state = const AsyncLoading();
-    try {
-      final res = await supabase.functions.invoke(
-        'gocardless-create-mandate',
-        body: {'tenancy_id': tenancyId},
-      );
-      final data = res.data as Map<String, dynamic>;
-      if (data['already_active'] == true) {
-        state = const AsyncData(null);
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final res = await supabase.functions.invoke(
+          'gocardless-create-mandate',
+          body: {'tenancy_id': tenancyId},
+        );
+        final data = res.data as Map<String, dynamic>;
+        if (data['already_active'] == true) {
+          state = const AsyncData(null);
+          return null;
+        }
+        final url = data['authorisation_url'] as String?;
+        state = AsyncData(url);
+        ref.invalidate(landlordTenanciesProvider);
+        return url;
+      } on FunctionException catch (e, st) {
+        final details = e.details;
+
+        // Landlord hasn't connected their own GoCardless account yet — send
+        // them through the OAuth connect flow first. After they return
+        // (?gc=connected) the same button runs the real mandate setup.
+        if (details is Map &&
+            details['needs_gc_connection'] == true &&
+            attempt == 0) {
+          try {
+            final res =
+                await supabase.functions.invoke('gocardless-oauth-start');
+            final data = res.data as Map<String, dynamic>;
+            if (data['connected'] == true) {
+              // Connection already exists (mandate check raced it) — retry.
+              continue;
+            }
+            final url = data['url'] as String?;
+            if (url == null) {
+              state = AsyncError(
+                  'Could not start GoCardless connection — please try again',
+                  st);
+              return null;
+            }
+            state = AsyncData(url);
+            return url;
+          } catch (e2, st2) {
+            state = AsyncError(
+                'Could not start GoCardless connection — please try again',
+                st2);
+            return null;
+          }
+        }
+
+        // Surface the server's error message rather than a generic exception.
+        final message = details is Map && details['error'] != null
+            ? details['error'].toString()
+            : (e.reasonPhrase ?? 'Direct Debit setup failed (${e.status})');
+        state = AsyncError(message, st);
+        return null;
+      } catch (e, st) {
+        state = AsyncError(e, st);
         return null;
       }
-      final url = data['authorisation_url'] as String?;
-      state = AsyncData(url);
-      ref.invalidate(landlordTenanciesProvider);
-      return url;
-    } catch (e, st) {
-      state = AsyncError(e, st);
-      return null;
     }
+    state = AsyncError(
+        'Direct Debit setup failed — please try again', StackTrace.current);
+    return null;
   }
 }
 

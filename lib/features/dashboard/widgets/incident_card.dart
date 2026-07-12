@@ -1,411 +1,356 @@
 import 'package:flutter/material.dart';
-import '../../../core/theme/app_theme.dart';
+
+import '../../../core/theme/app_colors.dart';
 import '../models/incident.dart';
 
-/// Role-aware incident card — shows different action buttons per role.
 class IncidentCard extends StatelessWidget {
   final Incident incident;
   final String role;
-
-  /// The current user's ID — used by contractor view to check job ownership.
   final String? currentUserId;
-  final VoidCallback? onTap;
-  final void Function(String action)? onAction;
+  final Future<void> Function(String action)? onAction;
+  final VoidCallback? onViewThread;
 
   const IncidentCard({
     super.key,
     required this.incident,
     required this.role,
     this.currentUserId,
-    this.onTap,
     this.onAction,
+    this.onViewThread,
   });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppTheme.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppTheme.borderLight),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
+    final p = AbodePalette.of(context);
+    final statusColor = _statusColor(p);
+    final age = DateTime.now().difference(incident.createdAt).inDays;
+    final isOverdue = age >= 14;
+    final isWarning = age >= 7 && age < 14;
+    final ageColor   = isOverdue ? p.red : isWarning ? p.amber : p.muted;
+    final ageLabel   = age == 0 ? 'Today' : age == 1 ? '1d ago' : '${age}d ago';
+
+    return Container(
+      clipBehavior: Clip.hardEdge,
+      decoration: BoxDecoration(
+        color: p.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: p.border),
+        boxShadow: p.cardShadow,
+      ),
+      child: IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+
+          // ── Left status bar ───────────────────────────────────────────
+          Container(width: 4, color: statusColor),
+
+          // ── Content ───────────────────────────────────────────────────
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 13, 14, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Status + category + date row
-                  Row(
-                    children: [
-                      _StatusBadge(status: incident.status),
-                      if (incident.category != null) ...[
-                        const SizedBox(width: 6),
-                        _CategoryBadge(label: incident.category!),
-                      ],
-                      const Spacer(),
-                      Text(
-                        _formatDate(incident.createdAt),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
 
-                  // Title
-                  Text(
-                    incident.title,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
+                  // Title + status pill
+                  Row(children: [
+                    Expanded(
+                      child: Text(
+                        incident.title,
+                        style: TextStyle(
+                          color: p.text, fontSize: 14,
+                          fontWeight: FontWeight.w600, letterSpacing: -0.2),
+                      ),
                     ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 4),
+                    const SizedBox(width: 8),
+                    _StatusPill(status: incident.status, color: statusColor),
+                  ]),
 
                   // Description
-                  Text(
-                    incident.description,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: AppTheme.textSecondary,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-
-                  // Media thumbnails
-                  if (incident.mediaUrls.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      height: 52,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: incident.mediaUrls.length,
-                        separatorBuilder: (_, __) => const SizedBox(width: 6),
-                        itemBuilder: (_, i) => ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Image.network(
-                            incident.mediaUrls[i],
-                            width: 52,
-                            height: 52,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, __, ___) => Container(
-                              width: 52,
-                              height: 52,
-                              color: AppTheme.primarySurface,
-                              child: const Icon(Icons.image, size: 20,
-                                  color: AppTheme.primary),
-                            ),
-                          ),
-                        ),
-                      ),
+                  if (incident.description.isNotEmpty) ...[
+                    const SizedBox(height: 5),
+                    Text(
+                      incident.description,
+                      style: TextStyle(color: p.sub, fontSize: 12, height: 1.4),
+                      maxLines: 2, overflow: TextOverflow.ellipsis,
                     ),
                   ],
 
-                  const SizedBox(height: 12),
+                  // Pipeline tracker
+                  if (incident.status != 'disputed') ...[
+                    const SizedBox(height: 10),
+                    _PipelineTracker(status: incident.status),
+                  ],
 
-                  // Footer: reporter / property
-                  const Divider(height: 1),
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      if (incident.tenantName != null)
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Reported by',
-                                style: Theme.of(context).textTheme.bodySmall),
-                            Text(incident.tenantName!,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelLarge
-                                    ?.copyWith(fontWeight: FontWeight.w600)),
-                          ],
+                  // Meta: address · age · Awaab's
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    if (incident.propertyAddress != null) ...[
+                      Icon(Icons.location_on_outlined, size: 11, color: p.muted),
+                      const SizedBox(width: 3),
+                      Expanded(
+                        child: Text(
+                          incident.propertyAddress!,
+                          style: TextStyle(color: p.muted, fontSize: 11),
+                          maxLines: 1, overflow: TextOverflow.ellipsis,
                         ),
-                      if (incident.propertyPostcode != null)
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            if (incident.distanceMeters != null)
-                              Text(
-                                '${(incident.distanceMeters! / 1609.34).toStringAsFixed(1)} mi away',
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppTheme.contractorColor,
-                                ),
-                              ),
-                            Text('Location',
-                                style: Theme.of(context).textTheme.bodySmall),
-                            Text(incident.propertyPostcode!,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelLarge
-                                    ?.copyWith(fontWeight: FontWeight.w600)),
-                          ],
+                      ),
+                    ] else
+                      const Spacer(),
+                    if (incident.isAwaabsLaw)
+                      Container(
+                        margin: const EdgeInsets.only(left: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: p.red.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(4),
+                          border: Border.all(color: p.red.withValues(alpha: 0.25))),
+                        child: Text("Awaab's",
+                          style: TextStyle(color: p.red, fontSize: 10, fontWeight: FontWeight.w700)),
+                      ),
+                    const SizedBox(width: 8),
+                    Text(ageLabel,
+                      style: TextStyle(
+                        color: ageColor, fontSize: 11,
+                        fontWeight: isOverdue || isWarning ? FontWeight.w600 : FontWeight.w400)),
+                  ]),
+
+                  // Action buttons
+                  if (onViewThread != null || _actionLabel != null) ...[
+                    const SizedBox(height: 10),
+                    Row(children: [
+                      // Thread — minimal text link, clearly secondary
+                      if (onViewThread != null)
+                        GestureDetector(
+                          onTap: onViewThread,
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(Icons.chat_bubble_outline_rounded,
+                              size: 13, color: p.muted),
+                            const SizedBox(width: 5),
+                            Text('Thread',
+                              style: TextStyle(
+                                color: p.muted, fontSize: 12,
+                                fontWeight: FontWeight.w500)),
+                          ]),
                         ),
-                    ],
-                  ),
+                      const Spacer(),
+                      // Primary action — outlined, accented
+                      if (_actionLabel != null)
+                        _IncidentBtn(
+                          icon: _urgentAction
+                              ? Icons.verified_outlined
+                              : Icons.check_circle_outline_rounded,
+                          label: _actionLabel!,
+                          onTap: () => onAction!(_primaryAction!),
+                          p: p,
+                          highlight: true,
+                          highlightColor: _urgentAction ? p.green : statusColor,
+                        ),
+                    ]),
+                  ],
                 ],
               ),
             ),
-
-            // Action footer (only for active incidents)
-            if (incident.isActive)
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(
-                  color: AppTheme.background,
-                  borderRadius: const BorderRadius.only(
-                    bottomLeft: Radius.circular(16),
-                    bottomRight: Radius.circular(16),
-                  ),
-                  border: Border(
-                    top: BorderSide(color: AppTheme.borderLight),
-                  ),
-                ),
-                child: _ActionFooter(
-                  incident: incident,
-                  role: role,
-                  currentUserId: currentUserId,
-                  onAction: onAction,
-                ),
-              ),
-          ],
-        ),
+          ),
+        ]),
       ),
     );
   }
 
-  String _formatDate(DateTime dt) =>
-      '${dt.day}/${dt.month}/${dt.year}';
+  Color _statusColor(AbodePalette p) => switch (incident.status) {
+    'reported'        => p.amber,
+    'approved'        => p.blue,
+    'visit_requested' => p.amber,
+    'visit_confirmed' => p.green,
+    'quoted'          => p.purple,
+    'in_progress'     => p.orange,
+    'work_submitted'  => p.blue,
+    'completed'       => p.green,
+    'disputed'        => p.red,
+    _                 => p.sub,
+  };
+
+  String? get _actionLabel {
+    if (role == 'landlord' && incident.status == 'reported')              return 'Approve';
+    if (role == 'landlord' && incident.status == 'quoted')                return 'Review quote';
+    if (role == 'landlord' && incident.status == 'work_submitted')        return 'Review work';
+    if (role == 'landlord' && incident.status == 'disputed')              return 'View dispute';
+    if (role == 'tenant'   && incident.status == 'quoted')                return 'Review quote';
+    if (role == 'contractor' && incident.status == 'approved')            return 'Accept job';
+    if (role == 'contractor' && incident.status == 'disputed')            return 'View dispute';
+    if (role == 'tenant' && incident.status == 'in_progress') {
+      return incident.isContractorCompleted ? 'Confirm done' : 'Mark done';
+    }
+    if (role == 'tenant' && incident.status == 'visit_requested')         return 'Confirm visit';
+    return null;
+  }
+
+  String? get _primaryAction {
+    if (role == 'landlord' && incident.status == 'reported')              return 'approve_incident';
+    if (role == 'landlord' && incident.status == 'quoted')                return 'review_quote';
+    if (role == 'landlord' && incident.status == 'work_submitted')        return 'review_work';
+    if (role == 'landlord' && incident.status == 'disputed')              return 'view_dispute';
+    if (role == 'tenant'   && incident.status == 'quoted')                return 'review_quote';
+    if (role == 'contractor' && incident.status == 'approved')            return 'accept_job';
+    if (role == 'contractor' && incident.status == 'disputed')            return 'view_dispute';
+    if (role == 'tenant' && incident.status == 'in_progress')             return 'tenant_complete';
+    if (role == 'tenant' && incident.status == 'visit_requested')         return 'confirm_visit';
+    return null;
+  }
+
+  bool get _urgentAction =>
+      (role == 'tenant' && incident.status == 'in_progress' && incident.isContractorCompleted) ||
+      (role == 'landlord' && incident.status == 'work_submitted');
 }
 
-// ---------------------------------------------------------------------------
+// ─── Incident action button ───────────────────────────────────────────────────
+class _IncidentBtn extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final AbodePalette p;
+  final bool highlight;
+  final Color? highlightColor;
 
-class _ActionFooter extends StatelessWidget {
-  final Incident incident;
-  final String role;
-  final String? currentUserId;
-  final void Function(String)? onAction;
-
-  const _ActionFooter({
-    required this.incident,
-    required this.role,
-    this.currentUserId,
-    this.onAction,
+  const _IncidentBtn({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    required this.p,
+    this.highlight = false,
+    this.highlightColor,
   });
 
   @override
   Widget build(BuildContext context) {
-    switch (role) {
-      case 'landlord':
-        if (incident.status == 'reported') {
-          return _ActionButton(
-            label: 'Approve Incident',
-            color: const Color(0xFF2563EB),
-            onTap: () => onAction?.call('approve_incident'),
-          );
-        }
-        if (incident.status == 'quoted') {
-          return _ActionButton(
-            label:
-                'Approve Quote: £${incident.quoteAmount?.toStringAsFixed(2) ?? '—'}',
-            color: AppTheme.primaryDark,
-            onTap: () => onAction?.call('approve_quote'),
-          );
-        }
-        return _StatusLabel(incident.displayStatus);
-
-      case 'tenant':
-        if (incident.status == 'in_progress') {
-          if (incident.isTenantCompleted) {
-            return _StatusLabel('Waiting for contractor...');
-          }
-          return _ActionButton(
-            label: 'Mark as Finished',
-            color: AppTheme.primary,
-            onTap: () => onAction?.call('tenant_complete'),
-          );
-        }
-        return _StatusLabel(incident.displayStatus);
-
-      case 'contractor':
-        if (incident.status == 'approved' &&
-            (incident.contractorId == null ||
-                incident.contractorId == currentUserId)) {
-          return _ActionButton(
-            label: 'Submit Quote',
-            color: const Color(0xFF7C3AED),
-            onTap: () => onAction?.call('submit_quote'),
-          );
-        }
-        if (incident.status == 'quoted' &&
-            incident.contractorId == currentUserId) {
-          return _StatusLabel(
-              'Quote Sent: £${incident.quoteAmount?.toStringAsFixed(2) ?? '—'}');
-        }
-        if (incident.status == 'in_progress' &&
-            incident.contractorId == currentUserId) {
-          if (incident.isContractorCompleted) {
-            return _StatusLabel('Waiting for tenant...');
-          }
-          return _ActionButton(
-            label: 'Mark as Finished',
-            color: AppTheme.primary,
-            onTap: () => onAction?.call('contractor_complete'),
-          );
-        }
-        return _StatusLabel(incident.displayStatus);
-
-      default:
-        return _StatusLabel(incident.displayStatus);
-    }
-  }
-}
-
-class _ActionButton extends StatelessWidget {
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _ActionButton(
-      {required this.label, required this.color, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: ElevatedButton(
-        onPressed: onTap,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: color,
-          minimumSize: const Size(double.infinity, 40),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
+    final fg = highlight ? (highlightColor ?? p.green) : p.sub;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: highlight ? fg.withValues(alpha: 0.08) : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: highlight ? fg.withValues(alpha: 0.3) : p.border),
         ),
-        child: Text(label,
-            style: const TextStyle(
-                fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 13, color: fg),
+          const SizedBox(width: 5),
+          Text(label,
+            style: TextStyle(color: fg, fontSize: 12, fontWeight: FontWeight.w600)),
+        ]),
       ),
     );
   }
 }
 
-class _StatusLabel extends StatelessWidget {
-  final String label;
-  const _StatusLabel(this.label);
-
-  @override
-  Widget build(BuildContext context) => Center(
-        child: Text(
-          label.toUpperCase(),
-          style: const TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.w700,
-            color: AppTheme.textMuted,
-            letterSpacing: 1.2,
-          ),
-        ),
-      );
-}
-
-// ---------------------------------------------------------------------------
-
-class _StatusBadge extends StatelessWidget {
+// ─── Pipeline step tracker ────────────────────────────────────────────────────
+class _PipelineTracker extends StatelessWidget {
   final String status;
-  const _StatusBadge({required this.status});
+  const _PipelineTracker({required this.status});
 
-  Color get _bg {
-    switch (status) {
-      case 'reported':
-        return const Color(0xFFFFF7ED);
-      case 'approved':
-        return const Color(0xFFEFF6FF);
-      case 'quoted':
-        return const Color(0xFFF5F3FF);
-      case 'in_progress':
-        return const Color(0xFFECFDF5);
-      case 'completed':
-        return const Color(0xFFF0FDF4);
-      default:
-        return const Color(0xFFF9FAFB);
-    }
-  }
+  static const _labels = ['Reported', 'Approved', 'Scheduled', 'Working', 'Done'];
 
-  Color get _fg {
-    switch (status) {
-      case 'reported':
-        return const Color(0xFFEA580C);
-      case 'approved':
-        return const Color(0xFF2563EB);
-      case 'quoted':
-        return const Color(0xFF7C3AED);
-      case 'in_progress':
-        return const Color(0xFF059669);
-      case 'completed':
-        return const Color(0xFF16A34A);
-      default:
-        return AppTheme.textSecondary;
-    }
-  }
+  int get _step => switch (status) {
+    'reported'        => 0,
+    'approved'        => 1,
+    'visit_requested' => 2,
+    'visit_confirmed' => 2,
+    'quoted'          => 2,
+    'in_progress'     => 3,
+    'work_submitted'  => 3,
+    'completed'       => 4,
+    _                 => 0,
+  };
+
+  Color _color(AbodePalette p) => switch (status) {
+    'reported'        => p.amber,
+    'approved'        => p.blue,
+    'visit_requested' => p.amber,
+    'visit_confirmed' => p.green,
+    'quoted'          => p.purple,
+    'in_progress'     => p.orange,
+    'work_submitted'  => p.blue,
+    'completed'       => p.green,
+    _                 => p.sub,
+  };
 
   @override
   Widget build(BuildContext context) {
+    final p = AbodePalette.of(context);
+    final step = _step;
+    final accent = _color(p);
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(
+        children: List.generate(_labels.length * 2 - 1, (i) {
+          if (i.isOdd) {
+            final lineIdx = i ~/ 2;
+            final done = lineIdx < step;
+            return Expanded(
+              child: Container(
+                height: 2,
+                decoration: BoxDecoration(
+                  color: done ? accent.withValues(alpha: 0.6) : p.border,
+                  borderRadius: BorderRadius.circular(1),
+                ),
+              ),
+            );
+          }
+          final dotIdx = i ~/ 2;
+          final done   = dotIdx < step;
+          final active = dotIdx == step;
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 300),
+            width:  active ? 9 : 6,
+            height: active ? 9 : 6,
+            decoration: BoxDecoration(
+              color:  done || active ? accent : p.border,
+              shape:  BoxShape.circle,
+              boxShadow: active ? [BoxShadow(color: accent.withValues(alpha: 0.4), blurRadius: 4)] : null,
+            ),
+          );
+        }),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        _labels[step],
+        style: TextStyle(color: accent, fontSize: 10, fontWeight: FontWeight.w600, letterSpacing: 0.1),
+      ),
+    ]);
+  }
+}
+
+// ─── Status pill ──────────────────────────────────────────────────────────────
+class _StatusPill extends StatelessWidget {
+  final String status;
+  final Color color;
+  const _StatusPill({required this.status, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final label = switch (status) {
+      'reported'        => 'Reported',
+      'approved'        => 'Approved',
+      'visit_requested' => 'Visit requested',
+      'visit_confirmed' => 'Visit confirmed',
+      'quoted'          => 'Quoted',
+      'in_progress'     => 'In progress',
+      'work_submitted'  => 'Work submitted',
+      'completed'       => 'Completed',
+      'disputed'        => 'Disputed',
+      _                 => status,
+    };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: _bg,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: _fg.withValues(alpha: 0.3)),
-      ),
-      child: Text(
-        status.replaceAll('_', ' ').toUpperCase(),
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.25))),
+      child: Text(label,
         style: TextStyle(
-          fontSize: 9,
-          fontWeight: FontWeight.w700,
-          color: _fg,
-          letterSpacing: 0.8,
-        ),
-      ),
+          color: color, fontSize: 10,
+          fontWeight: FontWeight.w700, letterSpacing: 0.2)),
     );
   }
-}
-
-class _CategoryBadge extends StatelessWidget {
-  final String label;
-  const _CategoryBadge({required this.label});
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF3F4F6),
-          borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: const Color(0xFFE5E7EB)),
-        ),
-        child: Text(
-          label.toUpperCase(),
-          style: const TextStyle(
-            fontSize: 9,
-            fontWeight: FontWeight.w700,
-            color: AppTheme.textSecondary,
-            letterSpacing: 0.8,
-          ),
-        ),
-      );
 }

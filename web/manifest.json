@@ -1,11 +1,11 @@
 {
-    "name": "flow_app",
-    "short_name": "flow_app",
+    "name": "Abode",
+    "short_name": "Abode",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#0C0C0E",
+    "theme_color": "#22C55E",
+    "description": "Property management for everyone.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

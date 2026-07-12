@@ -1,0 +1,79 @@
+<!--
+  Abode — confirm signup email (Supabase Auth → Email Templates → "Confirm signup")
+  Logo is a hosted PNG (Cloudflare CDN) layered over a green CSS badge that shows if images are off.
+  Variable: {{ .ConfirmationURL }}.
+-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+       style="background:#0C0C0E;margin:0;padding:0;">
+  <tr>
+    <td align="center" style="padding:32px 16px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
+             style="max-width:480px;background:#141416;border:1px solid #2A2A2E;border-radius:16px;">
+        <tr>
+          <td style="padding:32px 32px 8px 32px;">
+
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td style="background:#22C55E;border-radius:9px;width:30px;height:30px;
+                           text-align:center;vertical-align:middle;line-height:0;">
+                  <img src="https://useabode.co.uk/email/logo.png" width="30" height="30" alt=""
+                       style="display:block;border:0;outline:none;width:30px;height:30px;border-radius:9px;"></td>
+                <td style="padding-left:10px;font-family:Helvetica,Arial,sans-serif;
+                           font-size:19px;font-weight:700;color:#F0F0EE;">Abode</td>
+              </tr>
+            </table>
+
+            <h1 style="font-family:Helvetica,Arial,sans-serif;font-size:22px;font-weight:800;
+                       color:#F0F0EE;margin:28px 0 12px 0;letter-spacing:-0.3px;">
+              Confirm your email
+            </h1>
+
+            <p style="font-family:Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;
+                      color:#B8B8B6;margin:0 0 24px 0;">
+              Welcome to Abode. Confirm your email address to activate your account and get
+              started. This link expires in 24 hours.
+            </p>
+
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px 0;">
+              <tr>
+                <td align="center" style="border-radius:12px;background:#22C55E;">
+                  <a href="{{ .ConfirmationURL }}"
+                     style="display:inline-block;padding:14px 28px;font-family:Helvetica,Arial,sans-serif;
+                            font-size:15px;font-weight:700;color:#0C0C0E;text-decoration:none;border-radius:12px;">
+                    Confirm email
+                  </a>
+                </td>
+              </tr>
+            </table>
+
+            <p style="font-family:Helvetica,Arial,sans-serif;font-size:13px;line-height:1.6;
+                      color:#7A7A7D;margin:0 0 6px 0;">
+              If the button doesn’t work, copy and paste this link into your browser:
+            </p>
+            <p style="font-family:Helvetica,Arial,sans-serif;font-size:12px;line-height:1.5;
+                      color:#22C55E;word-break:break-all;margin:0 0 24px 0;">
+              {{ .ConfirmationURL }}
+            </p>
+
+            <hr style="border:none;border-top:1px solid #2A2A2E;margin:8px 0 20px 0;">
+
+            <p style="font-family:Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;
+                      color:#7A7A7D;margin:0;">
+              If you didn’t create an Abode account, you can safely ignore this email.
+            </p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:20px 32px 28px 32px;">
+            <p style="font-family:Helvetica,Arial,sans-serif;font-size:12px;line-height:1.5;
+                      color:#555558;margin:0;">
+              Abode — property management for landlords, tenants, contractors &amp; agents.<br>
+              <a href="https://useabode.co.uk" style="color:#7A7A7D;text-decoration:none;">useabode.co.uk</a>
+              &nbsp;·&nbsp; Made in the UK
+            </p>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>

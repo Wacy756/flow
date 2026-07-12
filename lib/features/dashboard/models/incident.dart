@@ -2,24 +2,67 @@ class Incident {
   final String id;
   final String title;
   final String description;
-  final String status; // reported | approved | quoted | in_progress | completed
+  final String status; // reported | approved | visit_requested | visit_confirmed | quoted | in_progress | work_submitted | completed | disputed
   final String? category;
   final DateTime createdAt;
   final String? tenantId;
   final String? tenancyId;
   final List<String> mediaUrls;
   final double? quoteAmount;
+  /// Abode's 4% cut — invisible to landlord, shown to contractor
+  final double? platformFee;
+  /// What the contractor actually receives (quoteAmount - platformFee)
+  final double? contractorPayout;
+  /// 'unpaid' | 'landlord_paid' | 'payout_sent'
+  final String paymentStatus;
+  final DateTime? quoteAcceptedAt;
+  final DateTime? paymentConfirmedAt;
   final bool isTenantCompleted;
   final bool isContractorCompleted;
   final String? contractorId;
   final List<String> declinedBy;
 
-  // Joined
+  // Visit scheduling
+  final List<Map<String, dynamic>> visitSlots;
+  final Map<String, dynamic>? confirmedVisitSlot;
+
+  // Joined — tenant
   final String? tenantName;
   final String? tenantEmail;
+  // Joined — contractor
+  final String? contractorName;
+  final String? contractorPhone;
+  final String? contractorEmail;
+  // Joined — property
   final String? propertyAddress;
   final String? propertyPostcode;
   final double? distanceMeters;
+
+  // ── Awaab's Law fields ────────────────────────────────────────────────────
+  /// Whether this incident is tracked under Awaab's Law
+  final bool isAwaabsLaw;
+  /// Hazard category (damp_mould, excess_cold, fire, etc.)
+  final String? awaabsCategory;
+  /// Emergency hazard — 24-hour response required
+  final bool isEmergency;
+  /// When the hazard was formally identified / reported
+  final DateTime? hazardIdentifiedAt;
+  /// Deadline to complete investigation (14 days from identification)
+  final DateTime? investigationDeadline;
+  /// Deadline to begin repair works (after investigation)
+  final DateTime? repairStartDeadline;
+  /// Emergency fix deadline (24 hours from identification)
+  final DateTime? emergencyDeadline;
+  /// Whether this has been escalated due to missed deadlines
+  final bool awaabsEscalated;
+
+  // ── Dispute fields ────────────────────────────────────────────────────────
+  final String? disputeReason;
+  final DateTime? disputeRaisedAt;
+  final String? contractorDisputeResponse;
+  final DateTime? contractorDisputeResponseAt;
+  final DateTime? disputeResolvedAt;
+  final String? disputeResolution;
 
   const Incident({
     required this.id,
@@ -32,15 +75,40 @@ class Incident {
     this.tenancyId,
     this.mediaUrls = const [],
     this.quoteAmount,
+    this.platformFee,
+    this.contractorPayout,
+    this.paymentStatus = 'unpaid',
+    this.quoteAcceptedAt,
+    this.paymentConfirmedAt,
     this.isTenantCompleted = false,
     this.isContractorCompleted = false,
     this.contractorId,
     this.declinedBy = const [],
+    this.visitSlots = const [],
+    this.confirmedVisitSlot,
     this.tenantName,
     this.tenantEmail,
+    this.contractorName,
+    this.contractorPhone,
+    this.contractorEmail,
     this.propertyAddress,
     this.propertyPostcode,
     this.distanceMeters,
+    // Awaab's Law
+    this.isAwaabsLaw = false,
+    this.awaabsCategory,
+    this.isEmergency = false,
+    this.hazardIdentifiedAt,
+    this.investigationDeadline,
+    this.repairStartDeadline,
+    this.emergencyDeadline,
+    this.awaabsEscalated = false,
+    this.disputeReason,
+    this.disputeRaisedAt,
+    this.contractorDisputeResponse,
+    this.contractorDisputeResponseAt,
+    this.disputeResolvedAt,
+    this.disputeResolution,
   });
 
   factory Incident.fromJson(Map<String, dynamic> json) {
@@ -52,6 +120,14 @@ class Incident {
     } else {
       // From RPC mapped fields
       tenantName = json['tenant_name'] as String?;
+    }
+
+    String? contractorName, contractorPhone, contractorEmail;
+    final contractorRaw = json['contractor'];
+    if (contractorRaw is Map<String, dynamic>) {
+      contractorName  = contractorRaw['full_name'] as String?;
+      contractorPhone = contractorRaw['phone'] as String?;
+      contractorEmail = contractorRaw['email'] as String?;
     }
 
     String? propertyAddress, propertyPostcode;
@@ -75,7 +151,7 @@ class Incident {
         : [];
 
     return Incident(
-      id: json['id'] as String,
+      id: json['id'] as String? ?? '',
       title: json['title'] as String? ?? '',
       description: json['description'] as String? ?? '',
       status: json['status'] as String? ?? 'reported',
@@ -85,16 +161,62 @@ class Incident {
       tenantId: json['tenant_id'] as String?,
       tenancyId: json['tenancy_id'] as String?,
       mediaUrls: media,
-      quoteAmount: (json['quote_amount'] as num?)?.toDouble(),
+      quoteAmount:        (json['quote_amount']       as num?)?.toDouble(),
+      platformFee:        (json['platform_fee']       as num?)?.toDouble(),
+      contractorPayout:   (json['contractor_payout']  as num?)?.toDouble(),
+      paymentStatus:      json['payment_status']      as String? ?? 'unpaid',
+      quoteAcceptedAt:    json['quote_accepted_at'] == null ? null
+          : DateTime.tryParse(json['quote_accepted_at'] as String),
+      paymentConfirmedAt: json['payment_confirmed_at'] == null ? null
+          : DateTime.tryParse(json['payment_confirmed_at'] as String),
       isTenantCompleted: json['is_tenant_completed'] as bool? ?? false,
       isContractorCompleted: json['is_contractor_completed'] as bool? ?? false,
       contractorId: json['contractor_id'] as String?,
       declinedBy: declined,
+      visitSlots: (json['visit_slots'] as List?)
+              ?.map((e) => Map<String, dynamic>.from(e as Map))
+              .toList() ??
+          [],
+      confirmedVisitSlot: json['confirmed_visit_slot'] == null
+          ? null
+          : Map<String, dynamic>.from(json['confirmed_visit_slot'] as Map),
       tenantName: tenantName,
       tenantEmail: tenantEmail,
+      contractorName: contractorName,
+      contractorPhone: contractorPhone,
+      contractorEmail: contractorEmail,
       propertyAddress: propertyAddress,
       propertyPostcode: propertyPostcode,
       distanceMeters: (json['distance_meters'] as num?)?.toDouble(),
+      // Awaab's Law
+      isAwaabsLaw: json['is_awaabs_law'] as bool? ?? false,
+      awaabsCategory: json['awaabs_category'] as String?,
+      isEmergency: json['is_emergency'] as bool? ?? false,
+      hazardIdentifiedAt: json['hazard_identified_at'] == null
+          ? null
+          : DateTime.tryParse(json['hazard_identified_at'] as String),
+      investigationDeadline: json['investigation_deadline'] == null
+          ? null
+          : DateTime.tryParse(json['investigation_deadline'] as String),
+      repairStartDeadline: json['repair_start_deadline'] == null
+          ? null
+          : DateTime.tryParse(json['repair_start_deadline'] as String),
+      emergencyDeadline: json['emergency_deadline'] == null
+          ? null
+          : DateTime.tryParse(json['emergency_deadline'] as String),
+      awaabsEscalated: json['awaabs_escalated'] as bool? ?? false,
+      disputeReason: json['dispute_reason'] as String?,
+      disputeRaisedAt: json['dispute_raised_at'] == null
+          ? null
+          : DateTime.tryParse(json['dispute_raised_at'] as String),
+      contractorDisputeResponse: json['contractor_dispute_response'] as String?,
+      contractorDisputeResponseAt: json['contractor_dispute_response_at'] == null
+          ? null
+          : DateTime.tryParse(json['contractor_dispute_response_at'] as String),
+      disputeResolvedAt: json['dispute_resolved_at'] == null
+          ? null
+          : DateTime.tryParse(json['dispute_resolved_at'] as String),
+      disputeResolution: json['dispute_resolution'] as String?,
     );
   }
 

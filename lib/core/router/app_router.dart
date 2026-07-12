@@ -113,6 +113,17 @@ GoRouter appRouter(Ref ref) {
       };
       final isPublic = publicRoutes.contains(loc) || loc.startsWith('/inspect/');
 
+      // Unknown locations fall through to the 404 screen instead of
+      // bouncing unauthenticated visitors to the sign-in page.
+      const knownRoutes = {
+        AppRoutes.splash,
+        AppRoutes.dashboard,
+        AppRoutes.settings,
+        ...publicRoutes,
+      };
+      final isKnown = knownRoutes.contains(loc) || loc.startsWith('/inspect/');
+      if (!isKnown) return null;
+
       if (!isAuthed && !isPublic) return AppRoutes.auth;
       if (isAuthed && (loc == AppRoutes.auth || loc == AppRoutes.landing || loc == AppRoutes.welcome)) {
         return AppRoutes.dashboard;
@@ -211,8 +222,67 @@ GoRouter appRouter(Ref ref) {
         },
       ),
     ],
-    errorBuilder: (context, state) => Scaffold(
-      body: Center(child: Text('Page not found: ${state.error}')),
-    ),
+    errorBuilder: (context, state) => const _NotFoundScreen(),
   );
+}
+
+// ---------------------------------------------------------------------------
+// 404
+// ---------------------------------------------------------------------------
+class _NotFoundScreen extends StatelessWidget {
+  const _NotFoundScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final onSurface = theme.colorScheme.onSurface;
+    final isAuthed = supabase.auth.currentSession != null;
+
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('404',
+                  style: TextStyle(
+                      fontSize: 56,
+                      fontWeight: FontWeight.w200,
+                      letterSpacing: -2,
+                      color: onSurface.withValues(alpha: 0.35))),
+              const SizedBox(height: 12),
+              Text('This page doesn’t exist',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.4,
+                      color: onSurface)),
+              const SizedBox(height: 8),
+              Text(
+                'The link may be old, or the address was mistyped.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontSize: 14,
+                    height: 1.5,
+                    color: onSurface.withValues(alpha: 0.6)),
+              ),
+              const SizedBox(height: 28),
+              FilledButton(
+                onPressed: () => context.go(
+                    isAuthed ? AppRoutes.dashboard : AppRoutes.landing),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(220, 52),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+                child: Text(isAuthed ? 'Back to your dashboard' : 'Back to home'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

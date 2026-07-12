@@ -30,13 +30,16 @@ class AppTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final onSurface = cs.onSurface;
+    final onSurfaceVariant = cs.onSurfaceVariant;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
           style: Theme.of(context).textTheme.labelLarge?.copyWith(
-            color: AppTheme.textPrimary,
+            color: onSurface,
             fontWeight: FontWeight.w500,
           ),
         ),
@@ -49,11 +52,11 @@ class AppTextField extends StatelessWidget {
           validator: validator,
           onFieldSubmitted: onFieldSubmitted,
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: AppTheme.textPrimary,
+            color: onSurface,
           ),
           decoration: InputDecoration(
             hintText: hint,
-            prefixIcon: Icon(prefixIcon, size: 20, color: AppTheme.textMuted),
+            prefixIcon: Icon(prefixIcon, size: 20, color: onSurfaceVariant),
             suffixIcon: suffix,
           ),
         ),

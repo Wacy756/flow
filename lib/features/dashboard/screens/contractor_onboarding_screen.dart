@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show Uint8List, kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -228,6 +229,7 @@ class _ContractorOnboardingScreenState
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
+      withData: kIsWeb,
     );
     if (result == null || result.files.isEmpty) return;
     final file = result.files.first;
@@ -235,6 +237,7 @@ class _ContractorOnboardingScreenState
     setState(() => _docs.add(_DocEntry(
       docType: docType,
       localPath: file.path,
+      bytes: file.bytes,
       fileName: file.name,
     )));
   }
@@ -329,14 +332,17 @@ class _ContractorOnboardingScreenState
       final List<Map<String, dynamic>> docMeta = [];
 
       for (final doc in _docs) {
-        if (doc.localPath == null) continue;
-        final file = File(doc.localPath!);
+        final bytes = doc.bytes ??
+            (doc.localPath != null
+                ? File(doc.localPath!).readAsBytesSync()
+                : null);
+        if (bytes == null) continue;
         final ext = doc.fileName.split('.').last;
         final storagePath = 'contractor-docs/$userId/${doc.docType}_${DateTime.now().millisecondsSinceEpoch}.$ext';
 
         await Supabase.instance.client.storage
             .from('contractor-docs')
-            .upload(storagePath, file,
+            .uploadBinary(storagePath, bytes,
                 fileOptions: const FileOptions(upsert: true));
 
         final url = Supabase.instance.client.storage
@@ -371,6 +377,7 @@ class _ContractorOnboardingScreenState
 class _DocEntry {
   final String docType;
   final String? localPath;
+  final Uint8List? bytes; // web: file paths don't exist, only bytes
   final String fileName;
   String? certNumber;
   DateTime? expiryDate;
@@ -378,6 +385,7 @@ class _DocEntry {
   _DocEntry({
     required this.docType,
     required this.localPath,
+    this.bytes,
     required this.fileName,
     this.certNumber,
     this.expiryDate,
