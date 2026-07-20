@@ -87,9 +87,41 @@ Deno.serve(async (req) => {
     ? new Date(new Date(inspDate).setFullYear(new Date(inspDate).getFullYear() + 10)).toISOString().split('T')[0]
     : null;
 
-  // Save to property if property_id provided
+  // Save to property if property_id provided — but only when the caller is
+  // the property's landlord, an actively-linked agent, or an admin. The
+  // update runs with the service role, so without this check any
+  // authenticated user could overwrite EPC data on any property.
   if (property_id) {
     const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+
+    const { data: property } = await supabase
+      .from('properties')
+      .select('landlord_id')
+      .eq('id', property_id)
+      .maybeSingle();
+
+    let authorised = property?.landlord_id === user.id;
+    if (!authorised && property?.landlord_id) {
+      const { data: agentLink } = await supabase
+        .from('agency_landlords')
+        .select('agency_id')
+        .eq('agency_id', user.id)
+        .eq('landlord_id', property.landlord_id)
+        .eq('status', 'active')
+        .maybeSingle();
+      authorised = agentLink !== null;
+    }
+    if (!authorised) {
+      const { data: profile } = await supabase
+        .from('profiles').select('is_admin').eq('id', user.id).maybeSingle();
+      authorised = profile?.is_admin === true;
+    }
+    if (!authorised) {
+      return new Response(JSON.stringify({ error: 'Forbidden: not your property' }), {
+        status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     await supabase.from('properties').update({
       epc_rating:       rating,
       epc_score:        isNaN(score) ? null : score,

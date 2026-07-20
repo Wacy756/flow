@@ -13,10 +13,25 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const WEBHOOK_SECRET = Deno.env.get('REFERENCING_WEBHOOK_SECRET') ?? '';
 
+function timingSafeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  if (ab.length !== bb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < ab.length; i++) diff |= ab[i] ^ bb[i];
+  return diff === 0;
+}
+
 Deno.serve(async (req: Request) => {
-  // Verify the webhook signature
+  // Verify the webhook signature. Fail closed: an unset secret must reject
+  // every request, otherwise anyone can forge referencing results.
+  if (!WEBHOOK_SECRET) {
+    console.error('REFERENCING_WEBHOOK_SECRET is not set — rejecting webhook');
+    return new Response('Webhook not configured', { status: 500 });
+  }
   const signature = req.headers.get('x-goodlord-signature') ?? req.headers.get('x-webhook-signature');
-  if (WEBHOOK_SECRET && signature !== WEBHOOK_SECRET) {
+  if (!signature || !timingSafeEqual(signature, WEBHOOK_SECRET)) {
     return new Response('Unauthorized', { status: 401 });
   }
 
