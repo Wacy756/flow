@@ -37,9 +37,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   void _handleCheckoutReturn() {
     final params = Uri.base.queryParameters;
-    final checkout = params['checkout'];
-    if (checkout == null) return;
 
+    final checkout = params['checkout'];
     if (checkout == 'success') {
       ref.invalidate(currentPlanProvider);
       ref.invalidate(currentProfileProvider);
@@ -48,6 +47,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       showAbodeToast(context, 'Checkout cancelled.', isError: true);
     }
 
+    final gc = params['gc'];
+    if (gc == 'connected') {
+      ref.invalidate(currentProfileProvider);
+      showAbodeToast(context, 'GoCardless connected — tap "Set up Direct Debit" to continue.');
+    } else if (gc == 'error') {
+      showAbodeToast(context, 'GoCardless connection failed — please try again.', isError: true);
+    }
   }
 
   @override

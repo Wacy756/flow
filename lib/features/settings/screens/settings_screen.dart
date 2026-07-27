@@ -771,11 +771,12 @@ class _BankDetailsSheetState extends State<_BankDetailsSheet> {
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
-      await supabase.from('profiles').update({
-        'bank_account_name':   _nameCtrl.text.trim(),
-        'bank_sort_code':      _sortCtrl.text.trim(),
-        'bank_account_number': _accountCtrl.text.trim(),
-      }).eq('id', widget.profileId);
+      await supabase.from('bank_details').upsert({
+        'profile_id':     widget.profileId,
+        'account_name':   _nameCtrl.text.trim(),
+        'sort_code':      _sortCtrl.text.trim(),
+        'account_number': _accountCtrl.text.trim(),
+      }, onConflict: 'profile_id');
       if (mounted) Navigator.pop(context);
     } finally {
       if (mounted) setState(() => _saving = false);
