@@ -10,22 +10,53 @@ import '../../../core/router/app_router.dart';
 //  built from the actual product, not generic icon grids.
 // ═══════════════════════════════════════════════════════════════════════════
 
-// ── Palette (mirrors landing_screen) ────────────────────────────────────────
-const kBg       = Color(0xFF0C0C0E);
-const kSurface  = Color(0xFF141416);
-const kCard     = Color(0xFF111113);
-const kBorder   = Color(0xFF232326);
-const kBorderB  = Color(0xFF2A2A2E);
-const kText     = Color(0xFFF0F0EE);
-const kSub      = Color(0xFF888888);
-const kMuted    = Color(0xFF555558);
-const kGreen    = Color(0xFF22C55E);
-const kGreenDim = Color(0xFF16A34A);
-const kRed      = Color(0xFFEF4444);
-const kAmber    = Color(0xFFF59E0B);
+// ── Palette — light-first (rationale in /.impeccable.md) ─────────────────────
+// This audience is self-managing UK landlords checking compliance and rent in
+// daylight, not developers. Every comparable UK product (Monzo, Starling,
+// Revolut, Wise, GoCardless) is light-first; dark-with-glowing-accents is the
+// developer-tool aesthetic and mismatches the reader.
+//
+// Neutrals are tinted toward the brand green hue rather than being pure grey,
+// and we never use pure #000/#FFF — neither occurs in nature and both read as
+// harsh. `kGreen` is the on-light green, contrast-safe for text and CTAs;
+// `kGreenBrand` is the app's true brand green, reserved for fills, dots and
+// glows sitting on a tinted chip.
+const kBg        = Color(0xFFF4F7F4);
+const kSurface   = Color(0xFFFBFCFA);
+const kCard      = Color(0xFFFDFEFC);
+const kBorder    = Color(0xFFE2E8E3);
+const kBorderB   = Color(0xFFD2DBD4);
+const kText      = Color(0xFF0E1512);
+const kSub       = Color(0xFF55605A);
+const kMuted     = Color(0xFF8A948E);
+const kGreen     = Color(0xFF15803D);
+const kGreenDim  = Color(0xFF166534);
+const kGreenBrand = Color(0xFF22C55E);
+
+// A single dark band before the footer supplies the page's tonal rhythm — the
+// old page was one flat value top to bottom, so nothing could read as more
+// important than anything else.
+const kInk       = Color(0xFF0B120F);
+const kInkText   = Color(0xFFF0F4F1);
+const kInkSub    = Color(0xFF93A09A);
+const kInkBorder = Color(0xFF1E2823);
+
+// Semantic / per-role accents. Hues match the real dashboards exactly so the
+// marketing site and the product agree — landlord blue, tenant teal,
+// contractor orange, agent purple. These are identity, never decoration.
+// `*On` variants are darkened for text-on-light contrast.
+const kRed      = Color(0xFFB91C1C);
+const kAmber    = Color(0xFFB45309);
+// Brand-true amber, for use on the dark product shot rather than on the page.
+const kAmberBrand = Color(0xFFF59E0B);
 const kBlue     = Color(0xFF3B82F6);
+const kTeal     = Color(0xFF14B8A6);
 const kPurple   = Color(0xFFA855F7);
 const kOrange   = Color(0xFFF97316);
+const kBlueOn   = Color(0xFF1D4ED8);
+const kTealOn   = Color(0xFF0F766E);
+const kPurpleOn = Color(0xFF7E22CE);
+const kOrangeOn = Color(0xFFC2410C);
 
 bool kIsWide(BuildContext c) => MediaQuery.of(c).size.width >= 900;
 bool kIsMobile(BuildContext c) => MediaQuery.of(c).size.width < 768;
@@ -174,12 +205,18 @@ class CtaButton extends StatefulWidget {
   final bool filled;
   final VoidCallback onTap;
   final IconData? trailingIcon;
+
+  /// Set on the dark CTA band: the on-light green goes muddy against near-black,
+  /// so that one placement uses the brand green instead.
+  final bool onInk;
+
   const CtaButton({
     super.key,
     required this.label,
     required this.onTap,
     this.filled = true,
     this.trailingIcon,
+    this.onInk = false,
   });
 
   @override
@@ -202,8 +239,12 @@ class _CtaButtonState extends State<CtaButton> {
           padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 14),
           decoration: BoxDecoration(
             color: widget.filled
-                ? (_hover ? kGreenDim : kGreen)
-                : (_hover ? Colors.white.withOpacity(0.04) : Colors.transparent),
+                ? (widget.onInk
+                    ? (_hover ? kGreen : kGreenBrand)
+                    : (_hover ? kGreenDim : kGreen))
+                // Ghost hover tints toward the ink, not white — the page ground
+                // is light, so a white wash would be invisible.
+                : (_hover ? kText.withOpacity(0.04) : Colors.transparent),
             borderRadius: BorderRadius.circular(10),
             border: widget.filled ? null : Border.all(color: kBorderB),
           ),

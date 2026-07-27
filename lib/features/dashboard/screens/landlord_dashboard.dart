@@ -34,6 +34,7 @@ import '../widgets/pet_request_response_sheet.dart';
 import '../widgets/rate_job_sheet.dart';
 import '../widgets/section13_notice_sheet.dart';
 import '../widgets/settings_sheet.dart';
+import '../widgets/portfolio_hero_card.dart';
 import '../widgets/rent_ledger_sheet.dart';
 import '../widgets/tenancy_card.dart';
 import '../widgets/tenancy_details_sheet.dart';
@@ -653,10 +654,10 @@ class _OverviewContent extends ConsumerWidget {
         : <Widget>[];
 
     final heroAndStats = [
-      _HeroCard(
-        tenancies: tenancies,
+      PortfolioHeroCard(
         monthlyIncome: monthlyIncome,
         activeCount: activeCount,
+        totalProperties: tenancies.length,
         totalTenants: totalTenants,
       ),
       const SizedBox(height: 16),
@@ -664,15 +665,15 @@ class _OverviewContent extends ConsumerWidget {
         padding: const EdgeInsets.symmetric(horizontal: 20),
         child: Column(children: [
           Row(children: [
-            _BentoStat(value: '$propCount', label: 'Properties', icon: Icons.home_work_outlined, color: _accent, onTap: onGoToProperties, p: p),
+            BentoStat(value: '$propCount', label: 'Properties', icon: Icons.home_work_outlined, color: _accent, onTap: onGoToProperties, p: p),
             const SizedBox(width: 10),
-            _BentoStat(value: '$totalTenants', label: 'Tenants', icon: Icons.people_outline, color: p.green),
+            BentoStat(value: '$totalTenants', label: 'Tenants', icon: Icons.people_outline, color: p.green),
           ]),
           const SizedBox(height: 10),
           Row(children: [
-            _BentoStat(value: '$openCount', label: 'Open issues', icon: Icons.build_outlined, color: openCount > 0 ? p.amber : p.green, onTap: openCount > 0 ? onGoToIncidents : null, p: p),
+            BentoStat(value: '$openCount', label: 'Open issues', icon: Icons.build_outlined, color: openCount > 0 ? p.amber : p.green, onTap: openCount > 0 ? onGoToIncidents : null, p: p),
             const SizedBox(width: 10),
-            _BentoStat(value: complianceOk ? '✓' : '!', label: 'Compliance', icon: complianceOk ? Icons.verified_user_outlined : Icons.warning_amber_rounded, color: complianceOk ? p.green : p.amber, onTap: onGoToCompliance, p: p),
+            BentoStat(value: complianceOk ? '✓' : '!', label: 'Compliance', icon: complianceOk ? Icons.verified_user_outlined : Icons.warning_amber_rounded, color: complianceOk ? p.green : p.amber, onTap: onGoToCompliance, p: p),
           ]),
         ]),
       ),
@@ -1547,173 +1548,6 @@ class _FinancesContent extends ConsumerWidget {
 }
 
 // ─── Hero card ────────────────────────────────────────────────────────────────
-class _HeroCard extends StatelessWidget {
-  final List<Tenancy> tenancies;
-  final double monthlyIncome;
-  final int activeCount;
-  final int totalTenants;
-  const _HeroCard({required this.tenancies, required this.monthlyIncome, required this.activeCount, required this.totalTenants});
-
-  @override
-  Widget build(BuildContext context) {
-    final p = AbodePalette.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final fmt = NumberFormat.currency(symbol: '£', decimalDigits: 0);
-    final annualIncome = monthlyIncome * 12;
-    final bigNumColor = isDark ? Colors.white : p.text;
-
-    return Container(
-      margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-      padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: isDark
-              ? [const Color(0xFF0E0F10), const Color(0xFF070708)]
-              : [p.card, p.surface],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: p.green.withValues(alpha: 0.15)),
-        boxShadow: [BoxShadow(
-          color: p.green.withValues(alpha: 0.08),
-          blurRadius: 32, offset: const Offset(0, 10),
-        )],
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-
-        // Top row — label + date
-        Row(children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-            decoration: BoxDecoration(
-              color: p.green.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: p.green.withValues(alpha: 0.2)),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Container(
-                width: 6, height: 6,
-                decoration: BoxDecoration(
-                  color: p.green, shape: BoxShape.circle,
-                  boxShadow: [BoxShadow(color: p.green.withValues(alpha: 0.6), blurRadius: 4)],
-                ),
-              ),
-              const SizedBox(width: 5),
-              Text('PORTFOLIO',
-                style: TextStyle(color: p.green, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.8)),
-            ]),
-          ),
-          const Spacer(),
-          Text(DateFormat('MMM yyyy').format(DateTime.now()),
-            style: TextStyle(color: p.sub, fontSize: 12)),
-        ]),
-        const SizedBox(height: 14),
-
-        // Big number
-        monthlyIncome > 0
-          ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('MONTHLY RENT',
-                style: TextStyle(color: p.sub, fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 1.1)),
-              const SizedBox(height: 3),
-              Text(fmt.format(monthlyIncome),
-                style: TextStyle(
-                  color: bigNumColor,
-                  fontSize: 48,
-                  fontWeight: FontWeight.w200,
-                  letterSpacing: -2.5,
-                  height: 1.0,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                )),
-              const SizedBox(height: 4),
-              Text('${fmt.format(annualIncome)} / year · $activeCount active',
-                style: TextStyle(color: p.sub, fontSize: 13)),
-            ])
-          : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('PROPERTIES',
-                style: TextStyle(color: p.sub, fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 1.1)),
-              const SizedBox(height: 3),
-              Text('${tenancies.length}',
-                style: TextStyle(
-                  color: bigNumColor, fontSize: 48,
-                  fontWeight: FontWeight.w200, letterSpacing: -2.5, height: 1.0)),
-              const SizedBox(height: 4),
-              Text(tenancies.isEmpty
-                  ? 'Add your first property to get started'
-                  : '$totalTenants tenant${totalTenants == 1 ? "" : "s"} across ${tenancies.length} propert${tenancies.length == 1 ? "y" : "ies"}',
-                style: TextStyle(color: p.sub, fontSize: 13)),
-            ]),
-
-        // Progress bar
-        if (tenancies.isNotEmpty) ...[
-          const SizedBox(height: 18),
-          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Text('$activeCount of ${tenancies.length} properties active',
-              style: TextStyle(color: p.sub, fontSize: 11)),
-            Text('${(activeCount / tenancies.length * 100).round()}%',
-              style: TextStyle(color: p.green, fontSize: 11, fontWeight: FontWeight.w600)),
-          ]),
-          const SizedBox(height: 7),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: LinearProgressIndicator(
-              value: activeCount / tenancies.length,
-              backgroundColor: bigNumColor.withValues(alpha: 0.06),
-              valueColor: AlwaysStoppedAnimation(p.green),
-              minHeight: 3,
-            ),
-          ),
-        ],
-      ]),
-    );
-  }
-}
-
-// ─── Bento stat tile ──────────────────────────────────────────────────────────
-class _BentoStat extends StatelessWidget {
-  final String value, label;
-  final IconData icon;
-  final Color color;
-  final VoidCallback? onTap;
-  final AbodePalette? p;
-  const _BentoStat({required this.value, required this.label, required this.icon, required this.color, this.onTap, this.p});
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = p ?? AbodePalette.of(context);
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: palette.card,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: palette.border),
-          ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(
-              width: 32, height: 32,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: Icon(icon, color: color, size: 16),
-            ),
-            const SizedBox(height: 12),
-            Text(value,
-              style: TextStyle(color: color, fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.8)),
-            const SizedBox(height: 3),
-            Text(label,
-              style: TextStyle(color: palette.muted, fontSize: 11, fontWeight: FontWeight.w500),
-              maxLines: 1, overflow: TextOverflow.ellipsis),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
 // ─── Quick actions ────────────────────────────────────────────────────────────
 class _QuickActions extends StatelessWidget {
   final VoidCallback onGoToIncidents;

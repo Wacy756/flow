@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/router/app_router.dart';
+import '../../dashboard/widgets/portfolio_hero_card.dart';
 import '../widgets/marketing_kit.dart';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -55,22 +56,29 @@ class _LandingScreenState extends State<LandingScreen> {
             child: Column(
               children: [
                 const SizedBox(height: 72),
-                // Each section isolated in its own layer so canvaskit composites
-                // cached layers on scroll instead of repainting the whole page.
-                for (final s in <Widget>[
-                  _Hero(onSeeHow: _scrollToHow),
-                  const _TrustBar(),
-                  const _Manifesto(),
-                  const _BeforeAfter(),
-                  const _FeatureRows(),
-                  const _PhoneShowcase(),
-                  const _Roles(),
-                  _HowItWorks(key: _howKey),
-                  const _DownloadBand(),
-                  const _Cta(),
-                  const MarketingFooter(),
+                // Sections alternate surface tone to give the page rhythm.
+                // Previously every band was the same value, so nothing could
+                // read as more or less important than anything else. `_Cta` and
+                // the footer carry their own ground and opt out.
+                //
+                // Each section is also isolated in its own layer so canvaskit
+                // composites cached layers on scroll rather than repainting.
+                for (final (tone, s) in <(Color?, Widget)>[
+                  (kBg,      _Hero(onSeeHow: _scrollToHow)),
+                  (kSurface, const _TrustBar()),
+                  (kBg,      const _Manifesto()),
+                  (kSurface, const _BeforeAfter()),
+                  (kBg,      const _FeatureRows()),
+                  (kSurface, const _PhoneShowcase()),
+                  (kBg,      const _Roles()),
+                  (kSurface, _HowItWorks(key: _howKey)),
+                  (kBg,      const _DownloadBand()),
+                  (null,     const _Cta()),
+                  (null,     const MarketingFooter()),
                 ])
-                  RepaintBoundary(child: s),
+                  RepaintBoundary(
+                    child: tone == null ? s : ColoredBox(color: tone, child: s),
+                  ),
               ],
             ),
           ),
@@ -105,134 +113,131 @@ class _Hero extends StatelessWidget {
       ]),
     );
 
+    // Copy block — left-aligned. A centred stack of pill + headline + subhead +
+    // two buttons is the single most recognisable template shape; asymmetry
+    // reads as designed.
+    final copy = Column(
+      crossAxisAlignment: mobile ? CrossAxisAlignment.start : CrossAxisAlignment.start,
+      children: [
+        pill,
+        SizedBox(height: mobile ? 22 : 28),
+        Text.rich(
+          const TextSpan(children: [
+            TextSpan(text: 'Stop running your rentals from '),
+            TextSpan(text: 'WhatsApp.', style: TextStyle(color: kGreen)),
+          ]),
+          style: TextStyle(
+              fontSize: mobile ? 38 : 56, fontWeight: FontWeight.w700, color: kText,
+              letterSpacing: -1.8, height: 1.08),
+        ),
+        SizedBox(height: mobile ? 18 : 20),
+        ConstrainedBox(
+          // ~65ch: body text wider than this is fatiguing to track.
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: const Text(
+            'Maintenance, compliance, documents and rent — scattered across '
+            'texts, emails and spreadsheets. Abode puts every property, tenant '
+            'and job in one place.',
+            style: TextStyle(fontSize: 17, color: kSub, height: 1.6, letterSpacing: -0.1),
+          ),
+        ),
+        SizedBox(height: mobile ? 26 : 34),
+        Wrap(
+          spacing: 14,
+          runSpacing: 12,
+          children: [
+            CtaButton(label: 'Get started free', onTap: () => context.go(AppRoutes.auth)),
+            CtaButton(label: 'See how it works', filled: false, trailingIcon: Icons.arrow_forward, onTap: onSeeHow),
+          ],
+        ),
+        const SizedBox(height: 18),
+        const Text(
+          'Free forever for tenants · First property free, then from £3.50/mo each',
+          style: TextStyle(fontSize: 13, color: kMuted, height: 1.5),
+        ),
+      ],
+    );
+
     return Container(
       width: double.infinity,
-      decoration: const BoxDecoration(
-        gradient: RadialGradient(center: Alignment(0, -0.7), radius: 1.2, colors: [Color(0x1422C55E), Colors.transparent]),
-      ),
-      padding: EdgeInsets.fromLTRB(0, mobile ? 56 : 104, 0, mobile ? 64 : 96),
+      color: kBg,
+      padding: EdgeInsets.fromLTRB(0, mobile ? 48 : 88, 0, mobile ? 56 : 96),
       child: MaxWidthBox(
-        child: Column(children: [
-          pill,
-          SizedBox(height: mobile ? 26 : 36),
-          Text.rich(
-            const TextSpan(children: [
-              TextSpan(text: 'Stop running your\nrentals from '),
-              TextSpan(text: 'WhatsApp.', style: TextStyle(color: kGreen)),
-            ]),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-                fontSize: mobile ? 38 : 64, fontWeight: FontWeight.w700, color: kText, letterSpacing: -2.0, height: 1.06),
-          ),
-          SizedBox(height: mobile ? 18 : 22),
-          Text(
-            mobile
-                ? 'Maintenance, compliance, documents and messages — in one place instead of scattered across texts and spreadsheets.'
-                : 'Maintenance, compliance, documents and messages —\nscattered across texts, emails and spreadsheets.\nAbode puts every property, tenant and job in one place.',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 18, color: kSub, height: 1.55, letterSpacing: -0.2),
-          ),
-          SizedBox(height: mobile ? 28 : 40),
-          Wrap(
-            spacing: 14,
-            runSpacing: 12,
-            alignment: WrapAlignment.center,
-            children: [
-              CtaButton(label: 'Get started free', onTap: () => context.go(AppRoutes.auth)),
-              CtaButton(label: 'See how it works', filled: false, trailingIcon: Icons.arrow_forward, onTap: onSeeHow),
-            ],
-          ),
-          const SizedBox(height: 18),
-          const Text(
-            'Free forever for tenants · First property free, then from £3.50/mo each · No setup fees',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 13, color: kMuted),
-          ),
-          SizedBox(height: mobile ? 44 : 64),
-          // Product preview — browser-framed dashboard on every width
-          // (the phone showcase below is the dedicated mobile-app moment).
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 880),
-              child: const BrowserFrame(child: _DashboardPreview()),
-            ),
-          ),
-        ]),
+        child: mobile
+            ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                copy,
+                const SizedBox(height: 40),
+                const _RealDashboardShot(),
+              ])
+            : Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                Expanded(flex: 5, child: copy),
+                const SizedBox(width: 56),
+                const Expanded(flex: 6, child: _RealDashboardShot()),
+              ]),
       ),
     );
   }
 }
 
-// Faithful dashboard slice for the hero browser frame.
-class _DashboardPreview extends StatelessWidget {
-  const _DashboardPreview();
+/// The hero product shot — the **real** dashboard widgets, seeded with demo
+/// figures.
+///
+/// This used to be a hand-drawn approximation inside a fake browser chrome
+/// (three dots and a URL bar). Two problems: the chrome is a template tell, and
+/// the drawing had drifted from the product — four equal stat tiles where the
+/// app has one 48px ultralight figure, a stat row the app never had, and the
+/// wrong tenant accent. Rendering [PortfolioHeroCard] and [BentoStat] directly
+/// means the marketing shot cannot drift from the dashboard again.
+class _RealDashboardShot extends StatelessWidget {
+  const _RealDashboardShot();
 
   @override
   Widget build(BuildContext context) {
-    const stats = [
-      _MiniStat(value: '12', label: 'Properties', color: kBlue),
-      _MiniStat(value: '3', label: 'Open jobs', color: kOrange),
-      _MiniStat(value: '✓', label: 'Compliant', color: kGreen),
-      _MiniStat(value: '£8,400', label: 'Rent / mo', color: kText),
-    ];
-    return Column(children: [
-      LayoutBuilder(builder: (context, c) {
-        // 4-across on wide frames, 2×2 on narrow ones so figures never cramp.
-        final twoUp = c.maxWidth < 460;
-        if (twoUp) {
-          return Column(children: [
-            Row(children: [Expanded(child: stats[0]), const SizedBox(width: 12), Expanded(child: stats[1])]),
-            const SizedBox(height: 12),
-            Row(children: [Expanded(child: stats[2]), const SizedBox(width: 12), Expanded(child: stats[3])]),
-          ]);
-        }
-        return Row(children: [
-          for (var i = 0; i < stats.length; i++) ...[
-            if (i > 0) const SizedBox(width: 12),
-            Expanded(child: stats[i]),
+    // The dashboard is a dark-first product surface; showing it on its own
+    // ground (rather than recolouring it to match the page) is what makes it
+    // read as a real screen sitting on the page.
+    //
+    // Flip brightness off the *inherited* theme rather than a fresh
+    // ThemeData() — a bare ThemeData resets the text theme to Roboto, which
+    // silently dropped the 48px w200 figure back to a default weight and undid
+    // the whole point of sharing the widget.
+    final base = Theme.of(context);
+    return Theme(
+      data: base.copyWith(
+        brightness: Brightness.dark,
+        colorScheme: base.colorScheme.copyWith(brightness: Brightness.dark),
+      ),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
+        decoration: BoxDecoration(
+          color: const Color(0xFF0C0C0E),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: const Color(0xFF2A2A2E)),
+          boxShadow: [
+            // Real elevation, so the screen sits above the page rather than
+            // being pasted onto it.
+            BoxShadow(color: kText.withOpacity(0.16), blurRadius: 48, offset: const Offset(0, 24)),
+            BoxShadow(color: kText.withOpacity(0.06), blurRadius: 8, offset: const Offset(0, 2)),
           ],
-        ]);
-      }),
-      const SizedBox(height: 12),
-      const ProductRowMock(
-        icon: Icons.build_outlined, iconColor: kOrange,
-        title: 'Leaking tap — 14 Mossley Rd',
-        subtitle: 'Quote accepted · plumber confirmed Tue',
-        statusLabel: 'In progress', statusColor: kOrange,
+        ),
+        child: Column(children: [
+          const PortfolioHeroCard(
+            monthlyIncome: 8400,
+            activeCount: 11,
+            totalProperties: 12,
+            totalTenants: 14,
+            margin: EdgeInsets.zero,
+          ),
+          const SizedBox(height: 12),
+          Row(children: const [
+            BentoStat(value: '3', label: 'Open jobs', icon: Icons.build_outlined, color: kOrange),
+            SizedBox(width: 12),
+            BentoStat(value: '2', label: 'Certs due', icon: Icons.verified_user_outlined, color: kAmberBrand),
+            SizedBox(width: 12),
+            BentoStat(value: '0', label: 'In arrears', icon: Icons.payments_outlined, color: kGreenBrand),
+          ]),
+        ]),
       ),
-      const SizedBox(height: 10),
-      const ProductRowMock(
-        icon: Icons.verified_user_outlined, iconColor: kGreen,
-        title: 'Gas safety certificate — Flat 2B',
-        subtitle: 'Renewed · valid until 03 May 2027',
-        statusLabel: 'Valid', statusColor: kGreen,
-      ),
-      const SizedBox(height: 10),
-      const ProductRowMock(
-        icon: Icons.payments_outlined, iconColor: kGreen,
-        title: 'Rent received — 8 Carter Street',
-        subtitle: 'Paid on time · £1,250',
-        statusLabel: 'Received', statusColor: kGreen,
-      ),
-    ]);
-  }
-}
-
-class _MiniStat extends StatelessWidget {
-  final String value, label;
-  final Color color;
-  const _MiniStat({required this.value, required this.label, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      decoration: BoxDecoration(color: kSurface, borderRadius: BorderRadius.circular(12), border: Border.all(color: kBorder)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(value, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: color, letterSpacing: -0.8)),
-        const SizedBox(height: 2),
-        Text(label, style: const TextStyle(fontSize: 12, color: kMuted)),
-      ]),
     );
   }
 }
@@ -349,7 +354,7 @@ class _BeforeAfter extends StatelessWidget {
       rowColor: kRed.withOpacity(0.7), items: _before,
     );
     final after = _Col(
-      bg: const Color(0xFF0A1E12), border: kGreen.withOpacity(0.2), headerIcon: Icons.sentiment_satisfied_outlined,
+      bg: kGreen.withOpacity(0.06), border: kGreen.withOpacity(0.25), headerIcon: Icons.sentiment_satisfied_outlined,
       headerColor: kGreen, headerLabel: 'With Abode', rowIcon: Icons.check_rounded,
       rowColor: kGreen, items: _after, glow: true,
     );
@@ -642,13 +647,13 @@ class _Roles extends StatelessWidget {
   Widget build(BuildContext context) {
     final mobile = kIsMobile(context);
     const cards = [
-      _RoleCard(bg: Color(0xFF0D1B33), glow: kBlue, icon: Icons.home_work_outlined, label: 'Landlord',
+      _RoleCard(tint: kBlue, ink: kBlueOn, icon: Icons.home_work_outlined, label: 'Landlord',
           bullets: ['Every property and document in one dashboard', 'Approve repairs and compliance in-app', 'Alerts before deadlines hit'], badge: 'First property free'),
-      _RoleCard(bg: Color(0xFF0A1E12), glow: kGreen, icon: Icons.person_outline_rounded, label: 'Tenant',
+      _RoleCard(tint: kTeal, ink: kTealOn, icon: Icons.person_outline_rounded, label: 'Tenant',
           bullets: ['Report a repair in seconds, track it to done', 'Every tenancy document in your pocket', 'Know your rights, deposit and notice'], badge: 'Free forever', badgeFree: true),
-      _RoleCard(bg: Color(0xFF221200), glow: kOrange, icon: Icons.build_outlined, label: 'Contractor',
+      _RoleCard(tint: kOrange, ink: kOrangeOn, icon: Icons.build_outlined, label: 'Contractor',
           bullets: ['Get matched to jobs in your trade and area', 'Quote, invoice and get paid in-app', 'Keep 96% — no monthly fee'], badge: '4% per job'),
-      _RoleCard(bg: Color(0xFF130A22), glow: kPurple, icon: Icons.shield_outlined, label: 'Agent',
+      _RoleCard(tint: kPurple, ink: kPurpleOn, icon: Icons.shield_outlined, label: 'Agent',
           bullets: ['Manage portfolios across every client', 'Arrears, inspections and agreements', 'Spot compliance risk at a glance'], badge: 'Subscription'),
     ];
 
@@ -678,13 +683,15 @@ class _Roles extends StatelessWidget {
 }
 
 class _RoleCard extends StatelessWidget {
-  final Color bg, glow;
+  /// [tint] is the product's true role hue (icon, rule); [ink] is its
+  /// darkened variant, used wherever the colour carries text on a light ground.
+  final Color tint, ink;
   final IconData icon;
   final String label, badge;
   final List<String> bullets;
   final bool badgeFree;
   const _RoleCard({
-    required this.bg, required this.glow, required this.icon, required this.label,
+    required this.tint, required this.ink, required this.icon, required this.label,
     required this.bullets, required this.badge, this.badgeFree = false,
   });
 
@@ -692,19 +699,19 @@ class _RoleCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(26),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16), border: Border.all(color: glow.withOpacity(0.15))),
+      decoration: BoxDecoration(color: kCard, borderRadius: BorderRadius.circular(16), border: Border.all(color: kBorder)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Container(
           width: 44, height: 44,
-          decoration: BoxDecoration(color: glow.withOpacity(0.15), borderRadius: BorderRadius.circular(10)),
-          child: Icon(icon, color: glow, size: 22)),
+          decoration: BoxDecoration(color: tint.withOpacity(0.14), borderRadius: BorderRadius.circular(10)),
+          child: Icon(icon, color: ink, size: 22)),
         const SizedBox(height: 18),
         Text(label, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: kText, letterSpacing: -0.3)),
         const SizedBox(height: 16),
         ...bullets.map((b) => Padding(
               padding: const EdgeInsets.only(bottom: 11),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Padding(padding: const EdgeInsets.only(top: 9), child: Container(width: 12, height: 2, color: glow)),
+                Padding(padding: const EdgeInsets.only(top: 9), child: Container(width: 12, height: 2, color: tint)),
                 const SizedBox(width: 10),
                 Expanded(child: Text(b, style: const TextStyle(fontSize: 13.5, color: kSub, height: 1.5))),
               ]),
@@ -713,9 +720,9 @@ class _RoleCard extends StatelessWidget {
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: badgeFree ? kGreen.withOpacity(0.15) : Colors.white.withOpacity(0.06),
+            color: badgeFree ? kGreen.withOpacity(0.10) : kBg,
             borderRadius: BorderRadius.circular(6),
-            border: Border.all(color: badgeFree ? kGreen.withOpacity(0.3) : Colors.white.withOpacity(0.08))),
+            border: Border.all(color: badgeFree ? kGreen.withOpacity(0.28) : kBorderB)),
           child: Text(badge, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: badgeFree ? kGreen : kSub)),
         ),
       ]),
@@ -839,23 +846,25 @@ class _Cta extends StatelessWidget {
       width: double.infinity,
       padding: EdgeInsets.symmetric(vertical: mobile ? 72 : 100),
       decoration: const BoxDecoration(
-        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF0E1A12), kBg]),
+        color: kInk,
       ),
       child: MaxWidthBox(
         child: Column(children: [
           Text('Your properties deserve\nbetter than a group chat.',
               textAlign: TextAlign.center,
               style: TextStyle(
-                  fontSize: mobile ? 32 : 48, fontWeight: FontWeight.w700, color: kText, letterSpacing: -1.5, height: 1.1)),
+                  fontSize: mobile ? 32 : 48, fontWeight: FontWeight.w700, color: kInkText, letterSpacing: -1.5, height: 1.1)),
           const SizedBox(height: 18),
           const Text(
             'Join the landlords, tenants and contractors already running\ntheir rentals the calm way. Free to start — no card required.',
-            textAlign: TextAlign.center, style: TextStyle(fontSize: 17, color: kSub, height: 1.5)),
+            // Light type on a dark ground reads lighter, so it needs more
+            // leading than the same copy on the light sections above.
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 17, color: kInkSub, height: 1.6)),
           const SizedBox(height: 32),
-          CtaButton(label: 'Get started free', onTap: () => context.go(AppRoutes.auth)),
+          CtaButton(label: 'Get started free', onInk: true, onTap: () => context.go(AppRoutes.auth)),
           const SizedBox(height: 16),
           const Text('Free forever for tenants · First property free, then from £3.50/mo each · Cancel any time',
-              textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: kMuted)),
+              textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: kInkSub)),
         ]),
       ),
     );
