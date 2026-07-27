@@ -19,6 +19,20 @@ interface InvitePayload {
   contractor_email?: string;
 }
 
+// Escape user-supplied strings before interpolating into email HTML —
+// otherwise a malicious display name injects arbitrary markup into mail
+// sent from our domain.
+function esc(s: string): string {
+  return s
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 async function sendEmail(to: string, subject: string, html: string): Promise<void> {
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
@@ -70,11 +84,32 @@ Deno.serve(async (req) => {
   try {
     const payload = await req.json() as InvitePayload;
 
+    // Authorisation: only the roles that legitimately send each invite type
+    // may do so — otherwise any account can use this endpoint as an open
+    // relay to send arbitrary-content mail from our domain.
+    const service = createClient(
+      Deno.env.get('SUPABASE_URL')!,
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+    );
+    const { data: callerProfile } = await service
+      .from('profiles')
+      .select('role, is_admin')
+      .eq('id', user.id)
+      .maybeSingle();
+    const callerRole = callerProfile?.role as string | undefined;
+    const isAdmin = callerProfile?.is_admin === true;
+
+    const forbidden = () => new Response(
+      JSON.stringify({ error: 'Forbidden' }),
+      { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+    );
+
     let to: string;
     let subject: string;
     let htmlBody: string;
 
     if (payload.invite_type === 'agent_landlord' && payload.invited_email) {
+      if (callerRole !== 'agent' && !isAdmin) return forbidden();
       to = payload.invited_email;
       const agencyName = payload.agency_name ?? 'Your letting agent';
       subject = `${agencyName} has invited you to Abode`;
@@ -84,7 +119,7 @@ Deno.serve(async (req) => {
             You've been invited to Abode
           </h2>
           <p style="color:#555;font-size:15px;line-height:1.6;margin-bottom:24px">
-            <strong>${agencyName}</strong> has added you as a landlord client on
+            <strong>${esc(agencyName)}</strong> has added you as a landlord client on
             Abode — the property management platform that keeps you in control.
           </p>
           <p style="color:#555;font-size:15px;line-height:1.6;margin-bottom:24px">
@@ -93,7 +128,7 @@ Deno.serve(async (req) => {
           </p>
           <div style="background:#f5f5f5;border-radius:10px;padding:16px;margin-bottom:24px">
             <p style="color:#333;font-size:13px;margin:0">
-              Sign up with: <strong>${to}</strong>
+              Sign up with: <strong>${esc(to)}</strong>
             </p>
           </div>
           <p style="color:#999;font-size:12px">
@@ -101,6 +136,7 @@ Deno.serve(async (req) => {
           </p>
         </div>`;
     } else if (payload.tenant_email && payload.landlord_name) {
+      if (callerRole !== 'landlord' && callerRole !== 'agent' && !isAdmin) return forbidden();
       to = payload.tenant_email;
       const address = payload.property_address ?? 'your property';
       subject = `${payload.landlord_name} has invited you to Abode`;
@@ -110,8 +146,8 @@ Deno.serve(async (req) => {
             Your landlord has invited you to Abode
           </h2>
           <p style="color:#555;font-size:15px;line-height:1.6;margin-bottom:24px">
-            <strong>${payload.landlord_name}</strong> has invited you to manage
-            your tenancy at <strong>${address}</strong> through Abode.
+            <strong>${esc(payload.landlord_name)}</strong> has invited you to manage
+            your tenancy at <strong>${esc(address)}</strong> through Abode.
           </p>
           <p style="color:#555;font-size:15px;line-height:1.6;margin-bottom:24px">
             Sign up at <a href="https://app.useabode.co.uk" style="color:#2563eb">app.useabode.co.uk</a>
@@ -119,7 +155,7 @@ Deno.serve(async (req) => {
           </p>
           <div style="background:#f5f5f5;border-radius:10px;padding:16px;margin-bottom:24px">
             <p style="color:#333;font-size:13px;margin:0">
-              Sign up with: <strong>${to}</strong>
+              Sign up with: <strong>${esc(to)}</strong>
             </p>
           </div>
           <p style="color:#999;font-size:12px">
@@ -127,6 +163,7 @@ Deno.serve(async (req) => {
           </p>
         </div>`;
     } else if (payload.invite_type === 'contractor_invite' && payload.contractor_email) {
+      if (!isAdmin) return forbidden();
       to = payload.contractor_email;
       subject = "You've been invited to join Abode as a contractor";
       htmlBody = `
@@ -146,7 +183,7 @@ Deno.serve(async (req) => {
             Set up your contractor account
           </a>
           <p style="color:#555;font-size:14px;line-height:1.6;margin-bottom:16px">
-            Sign up with this email address (<strong>${to}</strong>) to claim your invite.
+            Sign up with this email address (<strong>${esc(to)}</strong>) to claim your invite.
             Once registered, our team will review your credentials and you'll be
             ready to start receiving jobs.
           </p>
@@ -161,6 +198,13 @@ Deno.serve(async (req) => {
       });
     }
 
+    if (!EMAIL_RE.test(to)) {
+      return new Response(JSON.stringify({ error: 'Invalid recipient email address' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
     await sendEmail(to, subject, htmlBody);
 
     return new Response(JSON.stringify({ success: true }), {
@@ -168,7 +212,7 @@ Deno.serve(async (req) => {
     });
   } catch (err) {
     console.error('send-invitation-email error:', err);
-    return new Response(JSON.stringify({ error: String(err) }), {
+    return new Response(JSON.stringify({ error: 'Failed to send invitation email' }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });

@@ -14,10 +14,20 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const HOMEPPL_WEBHOOK_SECRET = Deno.env.get('HOMEPPL_WEBHOOK_SECRET') ?? ''
 
+function timingSafeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder()
+  const ab = enc.encode(a)
+  const bb = enc.encode(b)
+  if (ab.length !== bb.length) return false
+  let diff = 0
+  for (let i = 0; i < ab.length; i++) diff |= ab[i] ^ bb[i]
+  return diff === 0
+}
+
 serve(async (req: Request) => {
   // Homeppl signs webhooks with a shared secret in the X-Homeppl-Signature header
   const signature = req.headers.get('x-homeppl-signature')
-  if (!HOMEPPL_WEBHOOK_SECRET || signature !== HOMEPPL_WEBHOOK_SECRET) {
+  if (!HOMEPPL_WEBHOOK_SECRET || !signature || !timingSafeEqual(signature, HOMEPPL_WEBHOOK_SECRET)) {
     return new Response('Unauthorized', { status: 401 })
   }
 

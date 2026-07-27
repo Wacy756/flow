@@ -1,10 +1,7 @@
 import 'package:flow_app/core/widgets/adaptive_sheet.dart';
-import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:http/http.dart' as http;
 
 import '../../../core/supabase/supabase_client.dart';
 import '../../../core/theme/app_colors.dart';
@@ -91,17 +88,13 @@ class _AddPropertySheetState extends ConsumerState<_AddPropertySheet> {
       _suggestions = [];
     });
     try {
-      final key = dotenv.env['GETADDRESS_API_KEY'] ?? '';
-      // Use the /find endpoint (free tier) with expand=true for full address objects
-      final uri = Uri.parse(
-          'https://api.getAddress.io/find/$postcode?api-key=$key&expand=true');
-      final res = await http.get(uri);
-      if (res.statusCode == 404) {
-        setState(() => _lookupError = 'No addresses found for that postcode.');
-        return;
-      }
-      if (res.statusCode != 200) throw Exception('Lookup failed (${res.statusCode})');
-      final body = json.decode(res.body) as Map<String, dynamic>;
+      // Lookup is proxied through an edge function so the getAddress.io API
+      // key stays server-side instead of shipping inside the app bundle.
+      final res = await supabase.functions.invoke(
+        'lookup-address',
+        body: {'postcode': postcode},
+      );
+      final body = Map<String, dynamic>.from(res.data as Map);
 
       // /find?expand=true returns { latitude, longitude, addresses: [{line_1, line_2, town_or_city, ...}] }
       _latitude  = (body['latitude']  as num?)?.toDouble();

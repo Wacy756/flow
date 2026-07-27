@@ -10,6 +10,16 @@ async function hmacHex(secret: string, body: string): Promise<string> {
   return Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+function timingSafeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ab = enc.encode(a);
+  const bb = enc.encode(b);
+  if (ab.length !== bb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < ab.length; i++) diff |= ab[i] ^ bb[i];
+  return diff === 0;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
@@ -22,7 +32,7 @@ Deno.serve(async (req) => {
     return new Response('Webhook not configured', { status: 500 });
   }
   const expected = await hmacHex(secret, body);
-  if (sig !== expected) {
+  if (!timingSafeEqual(sig, expected)) {
     console.error('webhook signature mismatch');
     return new Response('Invalid signature', { status: 401 });
   }
