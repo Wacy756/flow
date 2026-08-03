@@ -34,6 +34,7 @@ import '../widgets/pet_request_response_sheet.dart';
 import '../widgets/rate_job_sheet.dart';
 import '../widgets/section13_notice_sheet.dart';
 import '../widgets/settings_sheet.dart';
+import '../widgets/entitlement_banner.dart';
 import '../widgets/portfolio_hero_card.dart';
 import '../widgets/rent_ledger_sheet.dart';
 import '../widgets/tenancy_card.dart';
@@ -654,6 +655,7 @@ class _OverviewContent extends ConsumerWidget {
         : <Widget>[];
 
     final heroAndStats = [
+      const EntitlementBanner(),
       PortfolioHeroCard(
         monthlyIncome: monthlyIncome,
         activeCount: activeCount,

@@ -177,6 +177,41 @@ Future<AbodePlan> currentPlan(Ref ref) async {
   return AbodePlan.fromString(data?['selected_plan'] as String?);
 }
 
+/// The account's entitlement state, computed **server-side**.
+///
+/// Reads `public.abode_account_state()` rather than deriving it in Dart, so the
+/// UI can never disagree with `enforce_write_entitlement()`, which is the
+/// actual gate on writes. Falls back to read-only if the call fails — better to
+/// show an upgrade prompt than to let someone hit a raw Postgres error.
+@riverpod
+Future<AbodeAccountState> accountState(Ref ref) async {
+  final profile = await ref.watch(currentProfileProvider.future);
+  if (profile == null) return AbodeAccountState.readOnly;
+  try {
+    final state = await supabase.rpc('abode_account_state');
+    return AbodeAccountState.fromString(state as String?);
+  } catch (_) {
+    return AbodeAccountState.readOnly;
+  }
+}
+
+/// Days left in the free trial. null when not trialing.
+@riverpod
+Future<int?> trialDaysLeft(Ref ref) async {
+  final state = await ref.watch(accountStateProvider.future);
+  if (!state.isTrialing) return null;
+  final profile = await ref.watch(currentProfileProvider.future);
+  if (profile == null) return null;
+  final row = await supabase
+      .from('profiles')
+      .select('trial_ends_at')
+      .eq('id', profile.id)
+      .maybeSingle();
+  final ends = DateTime.tryParse(row?['trial_ends_at']?.toString() ?? '');
+  if (ends == null) return null;
+  return ends.difference(DateTime.now()).inDays.clamp(0, 9999);
+}
+
 /// Stripe subscription status from profiles. null = not subscribed.
 /// Values: 'active' | 'trialing' | 'past_due' | 'unpaid' | 'cancelled' | null
 @riverpod

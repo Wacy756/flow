@@ -25,7 +25,7 @@ final platformSettingsProvider =
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
 typedef PlatformSettingsRef = AutoDisposeFutureProviderRef<PlatformSettings>;
-String _$currentProfileHash() => r'd7683884d679685158c82b4414e6d3cf9377847b';
+String _$currentProfileHash() => r'bff17c8e7326499ed0a4708cd638888707b12d3c';
 
 /// See also [currentProfile].
 @ProviderFor(currentProfile)
@@ -61,6 +61,52 @@ final currentPlanProvider = AutoDisposeFutureProvider<AbodePlan>.internal(
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
 typedef CurrentPlanRef = AutoDisposeFutureProviderRef<AbodePlan>;
+String _$accountStateHash() => r'6d0bd90ea1a04e7f748ae9b3f2f4e5014e4b9550';
+
+/// The account's entitlement state, computed **server-side**.
+///
+/// Reads `public.abode_account_state()` rather than deriving it in Dart, so the
+/// UI can never disagree with `enforce_write_entitlement()`, which is the
+/// actual gate on writes. Falls back to read-only if the call fails — better to
+/// show an upgrade prompt than to let someone hit a raw Postgres error.
+///
+/// Copied from [accountState].
+@ProviderFor(accountState)
+final accountStateProvider =
+    AutoDisposeFutureProvider<AbodeAccountState>.internal(
+      accountState,
+      name: r'accountStateProvider',
+      debugGetCreateSourceHash:
+          const bool.fromEnvironment('dart.vm.product')
+              ? null
+              : _$accountStateHash,
+      dependencies: null,
+      allTransitiveDependencies: null,
+    );
+
+@Deprecated('Will be removed in 3.0. Use Ref instead')
+// ignore: unused_element
+typedef AccountStateRef = AutoDisposeFutureProviderRef<AbodeAccountState>;
+String _$trialDaysLeftHash() => r'0f66bdce84b99317e8cd9c253b2be5447c7a4351';
+
+/// Days left in the free trial. null when not trialing.
+///
+/// Copied from [trialDaysLeft].
+@ProviderFor(trialDaysLeft)
+final trialDaysLeftProvider = AutoDisposeFutureProvider<int?>.internal(
+  trialDaysLeft,
+  name: r'trialDaysLeftProvider',
+  debugGetCreateSourceHash:
+      const bool.fromEnvironment('dart.vm.product')
+          ? null
+          : _$trialDaysLeftHash,
+  dependencies: null,
+  allTransitiveDependencies: null,
+);
+
+@Deprecated('Will be removed in 3.0. Use Ref instead')
+// ignore: unused_element
+typedef TrialDaysLeftRef = AutoDisposeFutureProviderRef<int?>;
 String _$landlordSubscriptionStatusHash() =>
     r'b3f1d0f00c813c58915b5131601b269bdf0c0d78';
 
@@ -286,7 +332,7 @@ class _ComplianceDocsProviderElement
   String get tenancyId => (origin as ComplianceDocsProvider).tenancyId;
 }
 
-String _$complianceSummaryHash() => r'faa79737250d3615942b176927ff263305600aad';
+String _$complianceSummaryHash() => r'f91ee024c062fddbdba4a447088c2d56a63f901d';
 
 /// See also [complianceSummary].
 @ProviderFor(complianceSummary)
@@ -324,7 +370,7 @@ final endedTenanciesProvider =
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
 typedef EndedTenanciesRef = AutoDisposeFutureProviderRef<List<Tenancy>>;
-String _$tenantTenanciesHash() => r'9d577e23dc9ee5608422639b401832b1a7ab84e1';
+String _$tenantTenanciesHash() => r'6bee3f736eee6433ed80b8ed2badb8ba7995fdb4';
 
 /// See also [tenantTenancies].
 @ProviderFor(tenantTenancies)
@@ -1748,7 +1794,7 @@ final deleteTenancyProvider =
     );
 
 typedef _$DeleteTenancy = AutoDisposeNotifier<AsyncValue<void>>;
-String _$holdingDepositHash() => r'5275d53b39d76f028581811df320fd7656b8ffa5';
+String _$holdingDepositHash() => r'1761ba91c5ae625ebd0491e7963d30257a06f529';
 
 /// See also [HoldingDeposit].
 @ProviderFor(HoldingDeposit)
@@ -1783,7 +1829,7 @@ final acceptInvitationProvider =
 
 typedef _$AcceptInvitation = AutoDisposeNotifier<AsyncValue<void>>;
 String _$landlordOfferDecisionHash() =>
-    r'eeb6dfde344bb5b32a995d0e9246354ebca606d0';
+    r'3609a3c589cde19fa200374cc2f543c851168b3f';
 
 /// See also [LandlordOfferDecision].
 @ProviderFor(LandlordOfferDecision)
@@ -2144,7 +2190,7 @@ final markRentPaidProvider =
 
 typedef _$MarkRentPaid = AutoDisposeNotifier<AsyncValue<void>>;
 String _$saveContractorDetailsHash() =>
-    r'636b2a94e247064b328c9b9a72a032e5eabafb3d';
+    r'fc5243293fcb281003b6faf77a1cfddf6b2b41c3';
 
 /// See also [SaveContractorDetails].
 @ProviderFor(SaveContractorDetails)
@@ -2199,7 +2245,7 @@ final serveSection8NoticeProvider =
 
 typedef _$ServeSection8Notice = AutoDisposeNotifier<AsyncValue<void>>;
 String _$serveSection13NoticeHash() =>
-    r'318b13e635dceb9238de824f291b538435a019dd';
+    r'72e3ce85a2341b679d1fa4a66fa03aebdc4d03ed';
 
 /// See also [ServeSection13Notice].
 @ProviderFor(ServeSection13Notice)
@@ -2343,7 +2389,7 @@ final confirmVisitProvider =
 
 typedef _$ConfirmVisit = AutoDisposeNotifier<AsyncValue<void>>;
 String _$respondToPetRequestHash() =>
-    r'2dc539cad0c2da577cda5396f6f63df8e0f558de';
+    r'b82c2cf48bf55653ba4e8250b750fb08406b6d13';
 
 /// See also [RespondToPetRequest].
 @ProviderFor(RespondToPetRequest)
@@ -2360,7 +2406,7 @@ final respondToPetRequestProvider =
     );
 
 typedef _$RespondToPetRequest = AutoDisposeNotifier<AsyncValue<void>>;
-String _$setupDirectDebitHash() => r'0203d6f8ae275fff0aac4ec609f250c4c9301d13';
+String _$setupDirectDebitHash() => r'6c93d70338f4a350b7c4e66aac966ed2b6dbdb7f';
 
 /// See also [SetupDirectDebit].
 @ProviderFor(SetupDirectDebit)

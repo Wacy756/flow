@@ -323,10 +323,9 @@ class _ManagePlanSheetState extends ConsumerState<_ManagePlanSheet> {
     final isSelected = _selected == plan;
     final accent     = _abodeAccent;
 
-    final estimatedMonthly = AbodePricing.monthlyAnnualBilled(_propCount);
-    final estimateStr = estimatedMonthly == 0
-        ? 'Free'
-        : '${AbodePricing.fmt(estimatedMonthly)}/mo for $_propCount properties';
+    // Banded, not per-property: one price for the whole portfolio.
+    final band = AbodePricing.bandFor(_propCount);
+    final estimateStr = '${band.priceLabel}/mo · ${band.label}';
 
     const visibleFeatures = [
       'Unlimited properties — billed per property',
@@ -829,11 +828,12 @@ class _BillingToggle extends StatelessWidget {
     final p = AbodePalette.of(context);
     const accent = _abodeAccent;
 
-    final monthlyPrice  = AbodePricing.monthlyBilled(propCount);
-    final annualMonthly = AbodePricing.monthlyAnnualBilled(propCount);
-    final saving = monthlyPrice > 0
-        ? ((monthlyPrice - annualMonthly) / monthlyPrice * 100).round()
-        : 0;
+    // One banded price — there is no separate annual rate to discount against,
+    // so the old "save ~20% annually" comparison no longer applies.
+    final band = AbodePricing.bandFor(propCount);
+    final monthlyPrice = band.monthly;
+    final annualMonthly = monthlyPrice;
+    const saving = 0;
 
     return Container(
       padding: const EdgeInsets.all(4),

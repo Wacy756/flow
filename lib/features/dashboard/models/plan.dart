@@ -1,97 +1,116 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Abode pricing — PER-PROPERTY, role-agnostic (single source of truth)
+// Abode pricing — 30-day trial, then banded by portfolio size.
 //
-// PRICING MODEL (June 2026, UK market):
-//   • Tenants — free forever.
-//   • Your FIRST property is always free.
-//   • From property 2, a per-property/month platform fee, banded (marginal),
-//     IDENTICAL for landlords and agencies (no role arbitrage):
-//        2–10  £3.50 each | 11–50 £2.50 | 51–150 £1.75 | 151+ £1.25 (custom 500+)
-//     Minimum £10/mo once you hold 2+. Prices shown are annual-billed; monthly
-//     billing is ~20% higher. Cost scales with portfolio (a 150-unit account
-//     pays far more than a 40-unit one) — per-unit makes that automatic.
-//   • All PAID accounts get the FULL feature suite.
-//   • Team seats: 1 user included; extra seats £8/seat/mo.
-//   • "Professional" pack (white-label + API + priority support) auto-unlocks at
-//     ≥20 properties (or as an explicit upgrade).
-//   • Contractors — no subscription, keep 96%, 4% per completed job.
-//   • Usage add-ons: referencing £9–15/tenant, e-signing £2.50–6/doc.
+// WHY NOT "FIRST PROPERTY FREE FOREVER":
+//   A capacity-limited free tier is gamed by registering one account per
+//   property, and the people most likely to do it are exactly the target
+//   segment (2–4 properties). A time-limited trial is far harder to abuse:
+//   re-registering means abandoning the tenancy record, compliance history and
+//   the GoCardless mandate — which would force the tenant to re-authorise a
+//   Direct Debit. Nobody does that to their tenant to save £10.
 //
-// Benchmarks: Arthur ~£1/unit (w/ floor); OpenRent Pro £9.99 single; Goodlord
-//   ~£15/tenancy. Per-unit £1–2 is market — priced on risk avoided.
+// MODEL:
+//   • Tenants — free forever (demand side; nothing to game).
+//   • Contractors — no subscription; 4% per completed job.
+//   • Landlords & agents — 30 days free, no card. Then banded, role-agnostic
+//     so an agency can't dodge pricing by registering as a landlord:
+//        1–4 → £9.99 · 5–14 → £19.99 · 15–49 → £49 · 50+ → £1.25/property
+//   • Bands PRICE the account; they are NOT caps. Nobody is ever blocked for
+//     holding too many properties — they move up a band.
+//   • When a trial lapses the account goes READ-ONLY, not locked: everything
+//     stays visible, nothing can be created. A lapsed account is a dormant
+//     lead, not a lost one, and we never hold compliance records hostage.
 //
-// THIS FILE IS THE SOURCE OF TRUTH. The marketing site (pricing.astro) and the
-// onboarding plan screens mirror these numbers — keep them in sync.
+// SOURCE OF TRUTH: this mirrors public.abode_price_band() and
+// public.abode_account_state() in the database, which are the *enforced*
+// versions (migration: trial_and_banded_pricing_entitlements). Anything here is
+// presentation only — never rely on it as a security boundary.
 // ─────────────────────────────────────────────────────────────────────────────
 
-/// Computes the per-property platform fee from portfolio size.
-/// Role-agnostic: the unit rate is the same whether landlord or agency.
+/// Server-computed account state. Mirrors `public.abode_account_state()`.
+enum AbodeAccountState {
+  trial,
+  active,
+  readOnly;
+
+  static AbodeAccountState fromString(String? v) => switch (v) {
+    'trial'     => AbodeAccountState.trial,
+    'active'    => AbodeAccountState.active,
+    _           => AbodeAccountState.readOnly,
+  };
+
+  /// Can this account create properties, tenancies and collect rent?
+  bool get canWrite => this != AbodeAccountState.readOnly;
+
+  bool get isTrialing => this == AbodeAccountState.trial;
+}
+
+/// A pricing band. Mirrors `public.abode_price_band(int)`.
+class AbodeBand {
+  final String tier;
+  final String label;
+  final int monthlyPence;
+  const AbodeBand(this.tier, this.label, this.monthlyPence);
+
+  double get monthly => monthlyPence / 100;
+
+  String get priceLabel {
+    final v = monthly;
+    return v == v.roundToDouble()
+        ? '£${v.toStringAsFixed(0)}'
+        : '£${v.toStringAsFixed(2)}';
+  }
+}
+
 class AbodePricing {
   AbodePricing._();
 
-  /// The first property is always free.
-  static const int freeAllowance = 1;
+  /// Free trial length for landlords and agents. No card required.
+  static const int trialDays = 30;
 
-  /// Minimum monthly charge (annual-billed) once you hold 2+ properties.
-  static const double minMonthly = 10.0;
+  /// Per-property rate once a book passes [meteredFrom] properties.
+  static const int meteredPencePerProperty = 125;
+  static const int meteredFrom = 50;
 
-  /// Extra team seat / month (one user is always included).
-  static const double seatMonthly = 8.0;
+  /// Contractor take rate on completed jobs (they keep 96%).
+  static const double contractorFeeRate = 0.04;
 
-  /// White-label + API + priority ("Professional") auto-unlocks at this size.
-  static const int professionalThreshold = 20;
+  static const List<AbodeBand> bands = [
+    AbodeBand('starter', '1–4 properties', 999),
+    AbodeBand('growth', '5–14 properties', 1999),
+    AbodeBand('portfolio', '15–49 properties', 4900),
+  ];
 
-  /// Monthly billing is ~20% higher than the annual-billed monthly rate.
-  static const double monthlyUplift = 1.20;
-
-  /// Marginal per-property monthly rate at 1-based portfolio position [pos].
-  static double rateAt(int pos) {
-    if (pos <= 10) return 3.50;   // properties 2–10
-    if (pos <= 50) return 2.50;   // 11–50
-    if (pos <= 150) return 1.75;  // 51–150
-    return 1.25;                  // 151+
-  }
-
-  /// Annual-billed monthly price for a portfolio of [count] properties.
-  /// Marginal banding by absolute position; the first property is free.
-  ///   1 → £0 · 3 → £10 (min) · 5 → £14 · 40 → £106.50 · 150 → £306.50
-  static double monthlyAnnualBilled(int count) {
-    if (count <= freeAllowance) return 0;
-    var total = 0.0;
-    for (var pos = freeAllowance + 1; pos <= count; pos++) {
-      total += rateAt(pos);
+  /// Band for a portfolio of [count] properties.
+  ///   0–4 → £9.99 · 5 → £19.99 · 15 → £49 · 50 → £62.50 · 150 → £187.50
+  static AbodeBand bandFor(int count) {
+    if (count >= meteredFrom) {
+      return AbodeBand(
+        'enterprise',
+        '$meteredFrom+ properties',
+        count * meteredPencePerProperty,
+      );
     }
-    return total < minMonthly ? minMonthly : total;
+    if (count >= 15) return bands[2];
+    if (count >= 5) return bands[1];
+    return bands[0];
   }
 
-  /// Monthly-billed price (~20% higher than annual-billed).
-  static double monthlyBilled(int count) {
-    final base = monthlyAnnualBilled(count);
-    return base == 0 ? 0 : base * monthlyUplift;
-  }
+  static double monthlyFor(int count) => bandFor(count).monthly;
 
-  /// Annual-billed monthly total including [extraSeats] beyond the included one.
-  static double monthlyWithSeats(int count, {int extraSeats = 0}) =>
-      monthlyAnnualBilled(count) + extraSeats * seatMonthly;
+  /// Headline price used across marketing and onboarding.
+  static String get headline => '£9.99';
 
-  /// Blended £/property (annual-billed) — for "~£X/unit" copy.
-  static double perUnit(int count) =>
-      count <= freeAllowance ? 0 : monthlyAnnualBilled(count) / count;
-
-  static bool isProfessional(int count) => count >= professionalThreshold;
-
-  /// Format a £ amount, dropping trailing .00.
   static String fmt(double v) => v == v.roundToDouble()
       ? '£${v.toStringAsFixed(0)}'
       : '£${v.toStringAsFixed(2)}';
 }
 
-/// Account plan. Under the per-property model this collapses to:
-///   free        → Starter: your first property, free forever (1 property cap)
-///   essential   → Abode: the standard paid per-property plan (full suite)
-///   pro         → Professional: Abode + white-label, API & priority support
-/// `essential`/`pro` are retained as the paid + professional tiers (and for
-/// back-compat with stored `selected_plan` values / RevenueCat entitlements).
+/// Stored plan identifier. Retained for back-compat with existing
+/// `profiles.selected_plan` values and RevenueCat entitlements.
+///
+/// Under the trial model the *enforced* distinction is
+/// [AbodeAccountState], not this. Treat this as a label.
 enum AbodePlan {
   free,
   essential,
@@ -99,100 +118,89 @@ enum AbodePlan {
 
   static AbodePlan fromString(String? value) => switch (value) {
     'essential' => AbodePlan.essential,
-    'pro'       => AbodePlan.pro,
-    _           => AbodePlan.free,
+    'pro' => AbodePlan.pro,
+    _ => AbodePlan.free,
   };
 
   String get id => name;
 
-  /// Any non-free plan is a paying account and gets the full feature suite.
   bool get isPaid => this != AbodePlan.free;
 
   String get displayName => switch (this) {
-    AbodePlan.free      => 'Starter',
+    AbodePlan.free => 'Trial',
     AbodePlan.essential => 'Abode',
-    AbodePlan.pro       => 'Professional',
+    AbodePlan.pro => 'Abode Portfolio',
   };
 
-  /// Per-property model: free = 1 property; paid = unlimited.
-  /// null = unlimited.
-  int? get maxProperties =>
-      this == AbodePlan.free ? AbodePricing.freeAllowance : null;
+  /// Bands price the account rather than capping it, so there is no property
+  /// limit on any plan. Kept so existing callers still compile; `null` means
+  /// unlimited. Enforcement of *write access* lives server-side in
+  /// `enforce_write_entitlement()`.
+  int? get maxProperties => null;
 
-  /// Display price. The real charge is computed per-portfolio via [AbodePricing].
   String get price => switch (this) {
     AbodePlan.free => '£0',
-    _              => 'From £3.50',
+    _ => AbodePricing.headline,
   };
 
   String get period => switch (this) {
-    AbodePlan.free => 'forever',
-    _              => '/ property · mo',
+    AbodePlan.free => 'for ${AbodePricing.trialDays} days',
+    _ => '/ month',
   };
 
   String get description => switch (this) {
-    AbodePlan.free      => 'Your first property — free forever',
-    AbodePlan.essential => 'Per property — every feature included',
-    AbodePlan.pro       => 'For agencies & 20+ portfolios — white-label, API & priority',
+    AbodePlan.free =>
+      '${AbodePricing.trialDays} days free — no card required',
+    AbodePlan.essential => 'Everything included, priced by portfolio size',
+    AbodePlan.pro => 'Larger books — metered per property above 50',
   };
 
-  /// Per-tenant referencing fee (usage add-on; lower for paid accounts).
-  double get referencingFee => this == AbodePlan.free ? 15.0 : 9.0;
-
-  /// Per-document e-signing fee (usage add-on; lower for paid accounts).
-  double get eSignFee => this == AbodePlan.free ? 6.0 : 2.50;
+  double get referencingFee => 9.0;
+  double get eSignFee => 2.50;
 
   bool can(PlanFeature feature) => index >= feature.requiredPlanIndex;
 
   List<String> get featureList => switch (this) {
     AbodePlan.free => [
-      'Your first property — free forever',
+      '${AbodePricing.trialDays} days of everything, free',
+      'No card required to start',
       'Tenant & tenancy management',
       'Maintenance & incident tracking',
-      'Manual rent tracking',
-      'Right to Rent check log',
-      'In-app messaging',
-      '£15/tenant referencing · £6/doc e-signing',
+      'Rent collection by Direct Debit',
+      'Full compliance suite',
+      'Keeps working read-only if you don\'t subscribe',
     ],
     AbodePlan.essential => [
-      'Unlimited properties — billed per property',
-      'First property always free',
-      'Everything in Starter, plus:',
+      'Everything in the trial, kept',
+      'Unlimited properties — priced by band',
       'Contractor marketplace',
-      'Full compliance suite & document vault',
+      'Document vault & compliance suite',
       'Rent ledger & arrears alerts',
       'Legal notices (S13, S8) & Awaab\'s Law tracking',
-      'Portfolio analytics & reporting',
-      '1 team seat included (+£8/seat)',
       '£9/tenant referencing · £2.50/doc e-signing',
     ],
     AbodePlan.pro => [
       'Everything in Abode',
-      'White-label & custom branding',
-      'API access',
-      'Priority support (same-day)',
-      'Auto-included at 20+ properties',
+      'Metered at £1.25/property above 50',
+      'Team seats & portfolio reporting',
+      'Priority support',
     ],
   };
 
-  String get annualSaving => switch (this) {
-    AbodePlan.free => '',
-    _              => 'Save ~20% billed annually',
-  };
+  String get annualSaving => '';
 }
 
-/// Individual gated features — each knows the minimum plan required.
-/// Under the unified model every premium feature unlocks on any PAID plan
-/// (index 1); API access is part of the Professional pack (index 2).
+/// Individual gated features. Under the trial model every feature is available
+/// while `trial` or `active`; the real gate is [AbodeAccountState.canWrite].
 enum PlanFeature {
-  documentVault         (requiredPlanIndex: 1, label: 'Document Vault'),
-  contractorMarketplace (requiredPlanIndex: 1, label: 'Contractor Marketplace'),
-  legalLetters          (requiredPlanIndex: 1, label: 'Legal Notice Generator'),
-  fullCompliance        (requiredPlanIndex: 1, label: 'Full Compliance Suite'),
-  rentLedger            (requiredPlanIndex: 1, label: 'Rent Ledger & Arrears'),
-  teamAccess            (requiredPlanIndex: 1, label: 'Team Access'),
-  analytics             (requiredPlanIndex: 1, label: 'Analytics & Reporting'),
-  apiAccess             (requiredPlanIndex: 2, label: 'API Access');
+  documentVault(requiredPlanIndex: 0, label: 'Document Vault'),
+  contractorMarketplace(requiredPlanIndex: 0, label: 'Contractor Marketplace'),
+  legalLetters(requiredPlanIndex: 0, label: 'Legal Notice Generator'),
+  fullCompliance(requiredPlanIndex: 0, label: 'Full Compliance Suite'),
+  rentLedger(requiredPlanIndex: 0, label: 'Rent Ledger & Arrears'),
+  teamAccess(requiredPlanIndex: 0, label: 'Team Access'),
+  analytics(requiredPlanIndex: 0, label: 'Analytics & Reporting'),
+  apiAccess(requiredPlanIndex: 1, label: 'API Access');
 
   final int requiredPlanIndex;
   final String label;

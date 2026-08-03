@@ -35,18 +35,20 @@ Deno.serve(async (req) => {
 
   const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
-  const body = await req.json().catch(() => ({})) as { interval?: string };
-  const interval = body.interval === 'annual' ? 'annual' : 'monthly';
-
-  const priceId = interval === 'annual'
-    ? Deno.env.get('STRIPE_PRICE_ID_ANNUAL')
-    : Deno.env.get('STRIPE_PRICE_ID_MONTHLY');
-
-  if (!priceId) {
-    return new Response(JSON.stringify({ error: 'Billing not configured — contact support.' }), {
-      status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    });
-  }
+  // Banded pricing, keyed off portfolio size. Replaces the old
+  // "first property free, quantity = count - 1" per-property model, which was
+  // gameable by splitting a portfolio across accounts and forced customers to
+  // do arithmetic to work out their bill.
+  //
+  // Bands must match public.abode_price_band() and plan.dart:
+  //   1–4 → £9.99 · 5–14 → £19.99 · 15–49 → £49 · 50+ → £1.25/property
+  const BANDS = [
+    { tier: 'starter',   max: 4,        env: 'STRIPE_PRICE_ID_STARTER' },
+    { tier: 'growth',    max: 14,       env: 'STRIPE_PRICE_ID_GROWTH' },
+    { tier: 'portfolio', max: 49,       env: 'STRIPE_PRICE_ID_PORTFOLIO' },
+    // Metered: quantity = property count, unit price £1.25.
+    { tier: 'enterprise', max: Infinity, env: 'STRIPE_PRICE_ID_ENTERPRISE' },
+  ] as const;
 
   // Get profile for existing stripe_customer_id and property count
   const { data: profile } = await supabase
@@ -74,20 +76,30 @@ Deno.serve(async (req) => {
   }
 
   const appUrl = Deno.env.get('APP_URL') ?? 'https://app.useabode.co.uk';
-  const chargeableProperties = Math.max(1, (propertyCount ?? 1) - 1);
+
+  const count = propertyCount ?? 0;
+  const band = BANDS.find((b) => count <= b.max)!;
+  const priceId = Deno.env.get(band.env);
+
+  if (!priceId) {
+    console.error(`missing price id env ${band.env} for band ${band.tier} (${count} properties)`);
+    return new Response(JSON.stringify({ error: 'Billing not configured — contact support.' }), {
+      status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+  }
+
+  // Flat bands are quantity 1; only the 50+ band is metered per property.
+  const quantity = band.tier === 'enterprise' ? count : 1;
 
   const session = await stripe.checkout.sessions.create({
     mode: 'subscription',
     customer: customerId,
     client_reference_id: user.id,
-    line_items: [{
-      price: priceId,
-      quantity: chargeableProperties,
-    }],
+    line_items: [{ price: priceId, quantity }],
     success_url: `${appUrl}/dashboard?checkout=success`,
     cancel_url: `${appUrl}/dashboard?checkout=cancel`,
     subscription_data: {
-      metadata: { supabase_user_id: user.id },
+      metadata: { supabase_user_id: user.id, band: band.tier, properties: String(count) },
     },
   });
 
