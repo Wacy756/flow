@@ -404,19 +404,12 @@ class _OverviewContent extends ConsumerWidget {
     Widget leftColumn() => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Home hero + stat tiles, one group per active tenancy — rent due,
-        // Pay, lease progress, deposit and repair state at a glance.
-        ...active.expand((t) => [
-          Padding(
-            padding: EdgeInsets.fromLTRB(isDesktop ? 0 : 20, isDesktop ? 12 : 20, isDesktop ? 0 : 20, 12),
-            child: _TenantHomeHero(tenancy: t),
-          ),
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: isDesktop ? 0 : 20),
-            child: _TenancyStatsRow(tenancy: t, onGoToMaintenance: onGoToMaintenance),
-          ),
-          const SizedBox(height: 8),
-        ]),
+        // One card per home — rent due, Pay, lease progress and key facts.
+        ...active.map((t) => Padding(
+          padding: EdgeInsets.fromLTRB(
+              isDesktop ? 0 : 20, isDesktop ? 12 : 20, isDesktop ? 0 : 20, 12),
+          child: _HomeCard(tenancy: t, onGoToMaintenance: onGoToMaintenance),
+        )),
 
         // Needs attention — urgent items belong on the dashboard, not buried
         // in the My Home reference tab.
@@ -1247,6 +1240,14 @@ class _HomeContent extends ConsumerWidget {
                   if (active.isNotEmpty) ...[
                     if (pending.isNotEmpty) _HomeSection(label: 'Your Home'),
                     ...active.map((t) => _ActiveTenancySection(tenancy: t)),
+                    // Generic guidance, once for the tab — not once per home.
+                    _TenantResources(
+                      showDepositHelper:
+                          active.any((t) => (t.depositAmount ?? 0) > 0),
+                      depositTenancy: active
+                          .where((t) => (t.depositAmount ?? 0) > 0)
+                          .firstOrNull,
+                    ),
                   ],
                 ],
               );
@@ -1361,18 +1362,19 @@ class _ActiveTenancySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p   = AbodePalette.of(context);
     final t   = tenancy;
-    final hasDeposit   = (t.depositAmount ?? 0) > 0;
     final hasShareCode = t.rtrShareCode != null && t.rtrShareCode!.isNotEmpty;
     final rtrVerified  = t.rtrStatus == 'completed';
 
+    // Per-home only. Resources are generic and render once for the whole tab —
+    // previously they were inside this section, so a tenant with two homes got
+    // two copies of "Deposit Dispute Helper" and "Know Your Rights".
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
 
-      // ── 1. Tenancy details — landlord, rent, deposit, lease dates ────
+      // Tenancy details — landlord, rent, deposit, lease dates
       _OverviewTenancyCard(tenancy: t),
 
-      // ── 2. Compliance checklist ──────────────────────────────────────
+      // Right to Rent is per-tenancy (each landlord checks separately)
       const SizedBox(height: 20),
       _HomeSectionLabel(label: 'Right to Rent',
           subtitle: rtrVerified && hasShareCode ? 'All complete' : null,
@@ -1381,19 +1383,31 @@ class _ActiveTenancySection extends StatelessWidget {
       _RightToRentShareCodeCard(tenancy: t),
       const SizedBox(height: 8),
       _RightToRentUploadCard(tenancy: t),
+      const SizedBox(height: 24),
+    ]);
+  }
+}
 
-      // ── 5. Resources — with descriptions so tenants know why to tap ──
-      const SizedBox(height: 20),
+// ─── Resources — generic guidance, rendered once per tab ─────────────────────
+class _TenantResources extends StatelessWidget {
+  final bool showDepositHelper;
+  final Tenancy? depositTenancy;
+  const _TenantResources({required this.showDepositHelper, this.depositTenancy});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AbodePalette.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _HomeSectionLabel(label: 'Resources'),
       const SizedBox(height: 8),
-      if (hasDeposit) ...[
+      if (showDepositHelper && depositTenancy != null) ...[
         _ResourceCard(
           icon: Icons.account_balance_outlined,
-          color: const Color(0xFF8B5CF6),
+          color: _accent,
           title: 'Deposit Dispute Helper',
           description: 'Understand what your landlord can legally deduct'
               ' and build your case if you think a claim is unfair.',
-          onTap: () => showDepositDisputeSheet(context, tenancy: t),
+          onTap: () => showDepositDisputeSheet(context, tenancy: depositTenancy!),
           p: p,
         ),
         const SizedBox(height: 8),
@@ -1451,64 +1465,20 @@ List<_AlertItem> _tenancyAlerts(Tenancy t) {
   ];
 }
 
-// ─── Stat tiles for a tenancy (rendered under the Overview hero) ─────────────
-class _TenancyStatsRow extends ConsumerWidget {
+// ─── Home card ────────────────────────────────────────────────────────────────
+// One self-contained card per home: address, next rent, lease progress and a
+// compact meta footer.
+//
+// This replaces a full-bleed hero followed by three large BentoStat tiles. That
+// arrangement burned ~480px per tenancy and gave a whole 320x180 card over to
+// the landlord's first name, which is not a metric. It also put six competing
+// accent colours in one viewport (teal pill, green status, purple landlord,
+// amber deposit, green repairs, teal Pay). Here the accent is teal, amber is
+// reserved for a genuine warning, and everything else is neutral.
+class _HomeCard extends ConsumerWidget {
   final Tenancy tenancy;
   final VoidCallback? onGoToMaintenance;
-  const _TenancyStatsRow({required this.tenancy, this.onGoToMaintenance});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final p   = AbodePalette.of(context);
-    final fmt = NumberFormat.currency(symbol: '£', decimalDigits: 0);
-    final t   = tenancy;
-    final hasDeposit       = (t.depositAmount ?? 0) > 0;
-    final depositProtected = t.depositRef != null && t.depositRef!.isNotEmpty;
-    final landlordFirstName = t.landlord?.fullName?.trim().split(' ').first;
-    final openRepairs = (ref.watch(tenantIncidentsProvider).valueOrNull ?? [])
-        .where((i) => i.tenancyId == t.tenancyId && i.status != 'completed')
-        .length;
-
-    return Row(children: [
-      if (landlordFirstName != null) ...[
-        BentoStat(
-          value: landlordFirstName,
-          label: 'Landlord',
-          icon: Icons.person_outline_rounded,
-          color: const Color(0xFF8B5CF6),
-        ),
-        const SizedBox(width: 10),
-      ],
-      if (hasDeposit) ...[
-        BentoStat(
-          value: fmt.format(t.depositAmount),
-          label: depositProtected
-              ? '${t.depositScheme ?? "DPS"} protected'
-              : 'Not protected',
-          icon: Icons.lock_outline_rounded,
-          color: depositProtected ? p.green : p.amber,
-          onTap: () => showDepositDisputeSheet(context, tenancy: t),
-        ),
-        const SizedBox(width: 10),
-      ],
-      BentoStat(
-        value: '$openRepairs',
-        label: 'Open repair${openRepairs == 1 ? "" : "s"}',
-        icon: Icons.build_outlined,
-        color: openRepairs > 0 ? const Color(0xFFF97316) : p.green,
-        onTap: onGoToMaintenance,
-      ),
-    ]);
-  }
-}
-
-// ─── Home hero ────────────────────────────────────────────────────────────────
-// The tenant counterpart of the landlord dashboard's PortfolioHeroCard: same
-// gradient ground, glowing eyebrow pill, one large ultralight figure and a
-// slim progress bar — teal instead of green, "MY HOME" instead of "PORTFOLIO".
-class _TenantHomeHero extends ConsumerWidget {
-  final Tenancy tenancy;
-  const _TenantHomeHero({required this.tenancy});
+  const _HomeCard({required this.tenancy, this.onGoToMaintenance});
 
   DateTime _nextRentDate() {
     final now      = DateTime.now();
@@ -1524,6 +1494,7 @@ class _TenantHomeHero extends ConsumerWidget {
 
   static const _months = ['Jan','Feb','Mar','Apr','May','Jun',
                           'Jul','Aug','Sep','Oct','Nov','Dec'];
+  static String _d(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1533,19 +1504,9 @@ class _TenantHomeHero extends ConsumerWidget {
     final t      = tenancy;
     final bigNumColor = isDark ? Colors.white : p.text;
 
-    final rent     = t.monthlyRent;
-    final nextDue  = _nextRentDate();
+    final rent       = t.monthlyRent;
+    final nextDue    = _nextRentDate();
     final daysToRent = nextDue.difference(DateTime.now()).inDays;
-
-    // Lease progress
-    double? progress;
-    int? daysLeft;
-    if (t.startDate != null && t.endDate != null) {
-      final total   = t.endDate!.difference(t.startDate!).inDays;
-      final elapsed = DateTime.now().difference(t.startDate!).inDays;
-      progress = (total > 0) ? (elapsed / total).clamp(0.0, 1.0) : null;
-      daysLeft = t.endDate!.difference(DateTime.now()).inDays;
-    }
 
     final payments = ref.watch(rentPaymentsProvider(t.tenancyId)).valueOrNull ?? [];
     final isPaid = payments.where((pay) =>
@@ -1560,8 +1521,24 @@ class _TenantHomeHero extends ConsumerWidget {
         : 'Due ${nextDue.day} ${_months[nextDue.month - 1]}'
           ' · ${daysToRent == 0 ? "today" : daysToRent == 1 ? "tomorrow" : "in $daysToRent days"}';
 
+    // Lease progress
+    double? progress;
+    int? daysLeft;
+    if (t.startDate != null && t.endDate != null) {
+      final total   = t.endDate!.difference(t.startDate!).inDays;
+      final elapsed = DateTime.now().difference(t.startDate!).inDays;
+      progress = (total > 0) ? (elapsed / total).clamp(0.0, 1.0) : null;
+      daysLeft = t.endDate!.difference(DateTime.now()).inDays;
+    }
+
+    final hasDeposit       = (t.depositAmount ?? 0) > 0;
+    final depositProtected = t.depositRef != null && t.depositRef!.isNotEmpty;
+    final openRepairs = (ref.watch(tenantIncidentsProvider).valueOrNull ?? [])
+        .where((i) => i.tenancyId == t.tenancyId && i.status != 'completed')
+        .length;
+
     return Container(
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: isDark
@@ -1570,129 +1547,145 @@ class _TenantHomeHero extends ConsumerWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: _accent.withValues(alpha: 0.15)),
-        boxShadow: [BoxShadow(
-          color: _accent.withValues(alpha: 0.08),
-          blurRadius: 32, offset: const Offset(0, 10),
-        )],
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: p.border),
+        boxShadow: p.cardShadow,
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
 
-        // Top row — eyebrow + status
-        Row(children: [
+        // Address + status
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(t.addressLine1,
+                style: TextStyle(color: bigNumColor, fontSize: 16,
+                    fontWeight: FontWeight.w700, letterSpacing: -0.3),
+                maxLines: 1, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 1),
+            Text(t.postcode, style: TextStyle(color: p.muted, fontSize: 12)),
+          ])),
+          const SizedBox(width: 10),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-            decoration: BoxDecoration(
-              color: _accent.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: _accent.withValues(alpha: 0.2)),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Container(
-                width: 6, height: 6,
-                decoration: BoxDecoration(
-                  color: _accent, shape: BoxShape.circle,
-                  boxShadow: [BoxShadow(color: _accent.withValues(alpha: 0.6), blurRadius: 4)],
-                ),
-              ),
-              const SizedBox(width: 5),
-              Text('MY HOME',
-                style: TextStyle(color: _accent, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.8)),
-            ]),
-          ),
-          const Spacer(),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
               color: _statusColor(t.status, p).withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(_humaniseStatus(t.status),
                 style: TextStyle(color: _statusColor(t.status, p),
-                    fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.3)),
+                    fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.4)),
           ),
         ]),
-        const SizedBox(height: 14),
 
-        // Address
-        Text(t.addressLine1,
-            style: TextStyle(color: bigNumColor, fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: -0.4),
-            maxLines: 2, overflow: TextOverflow.ellipsis),
-        const SizedBox(height: 2),
-        Text(t.postcode, style: TextStyle(color: p.sub, fontSize: 12)),
-
-        // Big number — next rent
+        // Rent — the one number that matters
         if (rent != null) ...[
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('NEXT RENT',
-                style: TextStyle(color: p.sub, fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 1.1)),
-              const SizedBox(height: 3),
+                style: TextStyle(color: p.muted, fontSize: 10,
+                    fontWeight: FontWeight.w600, letterSpacing: 1.0)),
+              const SizedBox(height: 2),
               Text(fmt.format(rent),
                 style: TextStyle(
                   color: bigNumColor,
-                  fontSize: 44,
+                  fontSize: 38,
                   fontWeight: FontWeight.w200,
-                  letterSpacing: -2.2,
+                  letterSpacing: -1.8,
                   height: 1.0,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 )),
               const SizedBox(height: 4),
-              Text(dueLabel, style: TextStyle(color: dueColor, fontSize: 13)),
+              Text(dueLabel, style: TextStyle(color: dueColor, fontSize: 12.5)),
             ])),
             const SizedBox(width: 10),
             GestureDetector(
               onTap: () => showTenantRentSheet(context, tenancy: t, dueDate: nextDue),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
                 decoration: BoxDecoration(
                   color: isPaid ? p.green.withValues(alpha: 0.12) : _accent,
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: isPaid ? null : [
-                    BoxShadow(color: _accent.withValues(alpha: 0.25), blurRadius: 6, offset: const Offset(0, 2)),
-                  ],
+                  borderRadius: BorderRadius.circular(10),
                 ),
-                child: Text(
-                  isPaid ? 'Paid ✓' : 'Pay',
+                child: Text(isPaid ? 'Paid' : 'Pay',
                   style: TextStyle(
                     color: isPaid ? p.green : Colors.white,
-                    fontSize: 14, fontWeight: FontWeight.w800),
-                ),
+                    fontSize: 13.5, fontWeight: FontWeight.w700)),
               ),
             ),
           ]),
         ],
 
         // Lease progress
-        if (t.startDate != null && t.endDate != null && progress != null) ...[
-          const SizedBox(height: 18),
+        if (progress != null) ...[
+          const SizedBox(height: 16),
           Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Text(
-              '${t.startDate!.day} ${_months[t.startDate!.month - 1]} ${t.startDate!.year}'
-              ' → ${t.endDate!.day} ${_months[t.endDate!.month - 1]} ${t.endDate!.year}',
-              style: TextStyle(color: p.sub, fontSize: 11)),
-            Text(
-              daysLeft != null && daysLeft! > 0 ? '${daysLeft!} days left' : 'Ended',
-              style: TextStyle(
-                color: daysLeft != null && daysLeft! <= 60 ? p.amber : _accent,
-                fontSize: 11, fontWeight: FontWeight.w600)),
+            Text('${_d(t.startDate!)} → ${_d(t.endDate!)}',
+                style: TextStyle(color: p.muted, fontSize: 11)),
+            Text(daysLeft != null && daysLeft > 0 ? '$daysLeft days left' : 'Ended',
+                style: TextStyle(
+                  color: daysLeft != null && daysLeft <= 60 ? p.amber : p.sub,
+                  fontSize: 11, fontWeight: FontWeight.w600)),
           ]),
-          const SizedBox(height: 7),
+          const SizedBox(height: 6),
           ClipRRect(
             borderRadius: BorderRadius.circular(3),
             child: LinearProgressIndicator(
               value: progress,
               backgroundColor: bigNumColor.withValues(alpha: 0.06),
               valueColor: AlwaysStoppedAnimation(
-                daysLeft != null && daysLeft! <= 60 ? p.amber : _accent),
+                daysLeft != null && daysLeft <= 60 ? p.amber : _accent),
               minHeight: 3,
             ),
           ),
         ],
+
+        // Meta footer — facts at a glance, no oversized tiles.
+        const SizedBox(height: 16),
+        Divider(color: p.border, height: 1),
+        const SizedBox(height: 12),
+        Wrap(spacing: 18, runSpacing: 8, children: [
+          if (t.landlord?.fullName != null)
+            _MetaFact(icon: Icons.person_outline_rounded, p: p,
+                text: t.landlord!.fullName!),
+          if (hasDeposit)
+            _MetaFact(
+              icon: Icons.lock_outline_rounded, p: p,
+              text: depositProtected
+                  ? '${fmt.format(t.depositAmount)} protected'
+                  : '${fmt.format(t.depositAmount)} not protected',
+              color: depositProtected ? null : p.amber,
+            ),
+          _MetaFact(
+            icon: Icons.build_outlined, p: p,
+            text: '$openRepairs open repair${openRepairs == 1 ? "" : "s"}',
+            onTap: onGoToMaintenance,
+          ),
+        ]),
       ]),
     );
+  }
+}
+
+// Small icon + label used in the home card footer.
+class _MetaFact extends StatelessWidget {
+  final IconData icon;
+  final String text;
+  final AbodePalette p;
+  final Color? color;
+  final VoidCallback? onTap;
+  const _MetaFact({required this.icon, required this.text, required this.p,
+      this.color, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? p.sub;
+    final row = Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: 13, color: color ?? p.muted),
+      const SizedBox(width: 6),
+      Text(text, style: TextStyle(color: c, fontSize: 12,
+          fontWeight: color != null ? FontWeight.w600 : FontWeight.w400)),
+    ]);
+    return onTap == null ? row : GestureDetector(onTap: onTap, child: row);
   }
 }
 
