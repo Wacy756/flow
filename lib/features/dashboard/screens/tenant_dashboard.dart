@@ -364,105 +364,6 @@ Widget _sectionHeader(BuildContext context, String title,
   );
 }
 
-// ─── Rent countdown card ──────────────────────────────────────────────────────
-class _RentCountdownCard extends ConsumerWidget {
-  final Tenancy tenancy;
-  const _RentCountdownCard({required this.tenancy});
-
-  DateTime _nextRentDate() {
-    final now      = DateTime.now();
-    final startDay = tenancy.startDate?.day ?? 1;
-    var candidate  = DateTime(now.year, now.month, startDay);
-    if (candidate.isBefore(now)) {
-      final nextMonth = now.month == 12 ? 1 : now.month + 1;
-      final nextYear  = now.month == 12 ? now.year + 1 : now.year;
-      candidate = DateTime(nextYear, nextMonth, startDay);
-    }
-    return candidate;
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final p        = AbodePalette.of(context);
-    final rent     = tenancy.monthlyRent!;
-    final nextDue  = _nextRentDate();
-    final daysLeft = nextDue.difference(DateTime.now()).inDays;
-    final fmt      = NumberFormat.currency(symbol: '£', decimalDigits: 0);
-    final color    = daysLeft <= 3 ? p.red : daysLeft <= 7 ? p.amber : _accent;
-
-    // Check if current period's rent has been paid
-    final payments = ref.watch(rentPaymentsProvider(tenancy.tenancyId)).valueOrNull ?? [];
-    final currentPayment = payments.where((pay) =>
-      pay.dueDate.year == nextDue.year && pay.dueDate.month == nextDue.month
-    ).firstOrNull;
-    final isPaid = currentPayment?.isPaid ?? false;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: p.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: (isPaid ? p.green : color).withValues(alpha: 0.3)),
-        boxShadow: p.cardShadow,
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Container(
-            width: 32, height: 32,
-            decoration: BoxDecoration(
-              color: (isPaid ? p.green : color).withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(9),
-            ),
-            child: Icon(
-              isPaid ? Icons.check_circle_outline_rounded : Icons.payments_outlined,
-              color: isPaid ? p.green : color, size: 17),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Next rent: ${fmt.format(rent)}',
-                  style: TextStyle(color: p.text, fontSize: 14, fontWeight: FontWeight.w700)),
-              Text(
-                isPaid
-                    ? 'Paid — awaiting confirmation'
-                    : 'Due ${nextDue.day}/${nextDue.month}/${nextDue.year}'
-                      ' · ${daysLeft == 0 ? "Today!" : daysLeft == 1 ? "Tomorrow" : "in $daysLeft days"}',
-                style: TextStyle(color: isPaid ? p.green : color, fontSize: 12),
-              ),
-            ]),
-          ),
-          const SizedBox(width: 8),
-          // Pay button or paid badge
-          GestureDetector(
-            onTap: () => showTenantRentSheet(context, tenancy: tenancy, dueDate: nextDue),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: isPaid
-                    ? p.green.withValues(alpha: 0.12)
-                    : _accent,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: isPaid ? null : [
-                  BoxShadow(color: _accent.withValues(alpha: 0.25), blurRadius: 6, offset: const Offset(0, 2)),
-                ],
-              ),
-              child: Text(
-                isPaid ? 'Paid ✓' : 'Pay',
-                style: TextStyle(
-                  color: isPaid ? p.green : Colors.white,
-                  fontSize: 13, fontWeight: FontWeight.w800),
-              ),
-            ),
-          ),
-        ]),
-        // Note: no lease-progress bar here. This card sits directly under
-        // surfaces that already show it (the My Home hero, the Overview
-        // sidebar) and rendering it twice back-to-back read as a bug.
-      ]),
-    );
-  }
-}
-
 // ─── Overview ─────────────────────────────────────────────────────────────────
 class _OverviewContent extends ConsumerWidget {
   final UserProfile profile;
@@ -480,26 +381,22 @@ class _OverviewContent extends ConsumerWidget {
     final tenanciesAsync = ref.watch(tenantTenanciesProvider);
     final incidentsAsync = ref.watch(tenantIncidentsProvider);
     final tenancies    = tenanciesAsync.valueOrNull ?? [];
-    final incidents    = incidentsAsync.valueOrNull ?? [];
     final active       = tenancies.where((t) => t.status == 'active').toList();
     final pending      = tenancies.where((t) => t.status == 'pending').toList();
-    final openIssues   = incidents.where((i) => i.status != 'completed').length;
     final isDesktop    = MediaQuery.of(context).size.width >= 700;
 
-    // ── Welcome banner — desktop only, lightweight text header ────────────────
+    // Everything urgent, aggregated across all active tenancies. The dashboard
+    // answers "what's happening / what needs doing"; static facts about the
+    // home live on the My Home tab.
+    final alerts = active.expand(_tenancyAlerts).toList();
+
+    // ── Header ────────────────────────────────────────────────────────────────
     final welcomeBanner = isDesktop
         ? Padding(
             padding: const EdgeInsets.fromLTRB(20, 24, 20, 6),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(
-                active.isNotEmpty ? active.first.addressLine1 : 'Overview',
+            child: Text('Overview',
                 style: TextStyle(color: p.text, fontSize: 22,
-                    fontWeight: FontWeight.w800, letterSpacing: -0.5),
-              ),
-              if (active.isNotEmpty)
-                Text(active.first.postcode,
-                    style: TextStyle(color: p.sub, fontSize: 13)),
-            ]),
+                    fontWeight: FontWeight.w800, letterSpacing: -0.5)),
           )
         : const SizedBox.shrink();
 
@@ -507,35 +404,33 @@ class _OverviewContent extends ConsumerWidget {
     Widget leftColumn() => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Rent countdown — hero position
-        if (active.isNotEmpty && active.first.monthlyRent != null)
+        // Home hero + stat tiles, one group per active tenancy — rent due,
+        // Pay, lease progress, deposit and repair state at a glance.
+        ...active.expand((t) => [
           Padding(
-            padding: EdgeInsets.fromLTRB(isDesktop ? 0 : 20, isDesktop ? 12 : 20, isDesktop ? 0 : 20, 16),
-            child: _RentCountdownCard(tenancy: active.first),
+            padding: EdgeInsets.fromLTRB(isDesktop ? 0 : 20, isDesktop ? 12 : 20, isDesktop ? 0 : 20, 12),
+            child: _TenantHomeHero(tenancy: t),
           ),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: isDesktop ? 0 : 20),
+            child: _TenancyStatsRow(tenancy: t, onGoToMaintenance: onGoToMaintenance),
+          ),
+          const SizedBox(height: 8),
+        ]),
 
-        // Stats — mobile only (desktop has My Home sidebar + sidebar context)
-        if (!isDesktop)
+        // Needs attention — urgent items belong on the dashboard, not buried
+        // in the My Home reference tab.
+        if (alerts.isNotEmpty) ...[
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(children: [
-              BentoStat(
-                value: '${active.length}',
-                label: 'Active',
-                icon: Icons.home_outlined,
-                color: _accent,
-                onTap: onGoToHome,
-              ),
-              const SizedBox(width: 10),
-              BentoStat(
-                value: '$openIssues',
-                label: 'Maintenance',
-                icon: Icons.build_outlined,
-                color: openIssues > 0 ? p.amber : p.green,
-                onTap: onGoToMaintenance,
-              ),
-            ]),
+            padding: EdgeInsets.fromLTRB(isDesktop ? 0 : 20, 12, isDesktop ? 0 : 20, 0),
+            child: _HomeSectionLabel(label: 'Needs attention', count: alerts.length),
           ),
+          const SizedBox(height: 8),
+          ...alerts.map((a) => Padding(
+            padding: EdgeInsets.fromLTRB(isDesktop ? 0 : 20, 0, isDesktop ? 0 : 20, 8),
+            child: _AlertCard(item: a, p: p),
+          )),
+        ],
 
         // Pending invitations — slim nudge banner, tap to go to My Home
         if (pending.isNotEmpty)
@@ -565,7 +460,13 @@ class _OverviewContent extends ConsumerWidget {
             ),
           ),
 
-        // Recent issues
+      ],
+    );
+
+    // ── Right column — recent maintenance activity ─────────────────────────────
+    Widget rightColumn() => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
         _sectionHeader(context, 'Maintenance',
             action: GestureDetector(
               onTap: onGoToMaintenance,
@@ -640,37 +541,6 @@ class _OverviewContent extends ConsumerWidget {
                         ),
                       ))
                   .toList(),
-            );
-          },
-        ),
-      ],
-    );
-
-    // ── Right-column content (My Home) ─────────────────────────────────────────
-    Widget rightColumn() => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _sectionHeader(context, 'My Home'),
-        tenanciesAsync.when(
-          loading: () => const Center(
-            child: Padding(
-              padding: EdgeInsets.all(24),
-              child: CircularProgressIndicator(
-                  color: _accent, strokeWidth: 2),
-            ),
-          ),
-          error: (_, __) =>
-              _emptyState(context, 'Could not load',
-                  icon: Icons.error_outline),
-          data: (list) {
-            if (active.isEmpty) {
-              return _emptyState(context, 'No active tenancy yet.',
-                  icon: Icons.home_outlined);
-            }
-            final t = active.first;
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-              child: _OverviewTenancyCard(tenancy: t),
             );
           },
         ),
@@ -1343,6 +1213,7 @@ class _HomeContent extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final tenanciesAsync = ref.watch(tenantTenanciesProvider);
+    final isDesktop = MediaQuery.of(context).size.width >= 700;
     return RefreshIndicator(
       color: _accent,
       onRefresh: () async => ref.invalidate(tenantTenanciesProvider),
@@ -1359,7 +1230,7 @@ class _HomeContent extends ConsumerWidget {
               if (pending.isEmpty && active.isEmpty) {
                 return _emptyState(context, 'No active tenancy yet.', icon: Icons.home_outlined);
               }
-              return ListView(
+              final content = ListView(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
                 children: [
                   // ── Pending invitations ────────────────────────────────
@@ -1378,6 +1249,18 @@ class _HomeContent extends ConsumerWidget {
                     ...active.map((t) => _ActiveTenancySection(tenancy: t)),
                   ],
                 ],
+              );
+              if (!isDesktop) return content;
+              // A tenant has ONE home, so this tab carries far less content
+              // than a landlord portfolio. Unconstrained, the hero card and
+              // bento tiles stretched across the full ~1700px pane and read
+              // as empty black space. Cap the column at a readable width.
+              return Align(
+                alignment: Alignment.topLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 880),
+                  child: content,
+                ),
               );
             },
           ),
@@ -1469,122 +1352,27 @@ class _InvitationCard extends ConsumerWidget {
 }
 
 // ─── Active tenancy section (full redesign) ───────────────────────────────────
-class _ActiveTenancySection extends ConsumerWidget {
+// My Home is the *reference* tab — the file on your home. Live state (rent
+// due, alerts, repairs) belongs to Overview; this tab carries the facts of
+// the tenancy plus compliance and resources.
+class _ActiveTenancySection extends StatelessWidget {
   final Tenancy tenancy;
   const _ActiveTenancySection({required this.tenancy});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final p   = AbodePalette.of(context);
-    final fmt = NumberFormat.currency(symbol: '£', decimalDigits: 0);
     final t   = tenancy;
     final hasDeposit   = (t.depositAmount ?? 0) > 0;
-    final depositProtected = t.depositRef != null && t.depositRef!.isNotEmpty;
     final hasShareCode = t.rtrShareCode != null && t.rtrShareCode!.isNotEmpty;
     final rtrVerified  = t.rtrStatus == 'completed';
-    final hasRtrDoc    = t.rtrDocumentUrl != null && t.rtrDocumentUrl!.isNotEmpty;
-
-    final now = DateTime.now();
-    double? progress;
-    int? daysLeft;
-    if (t.startDate != null && t.endDate != null) {
-      final total   = t.endDate!.difference(t.startDate!).inDays;
-      final elapsed = now.difference(t.startDate!).inDays;
-      progress  = (total > 0) ? (elapsed / total).clamp(0.0, 1.0) : null;
-      daysLeft  = t.endDate!.difference(now).inDays;
-    }
-    final hasRentReview = t.nextRentReviewDate != null &&
-        t.nextRentReviewDate!.isAfter(now) &&
-        t.nextRentReviewDate!.difference(now).inDays <= 60;
-
-    // Items needing attention
-    final alerts = <_AlertItem>[
-      if (hasDeposit && !depositProtected)
-        _AlertItem(
-          icon: Icons.account_balance_outlined,
-          color: const Color(0xFFF59E0B),
-          title: 'Deposit not protected',
-          subtitle: '${fmt.format(t.depositAmount)} — chase your landlord to register it',
-        ),
-      if (hasRentReview)
-        _AlertItem(
-          icon: Icons.event_note_outlined,
-          color: const Color(0xFFF59E0B),
-          title: 'Rent review coming up',
-          subtitle: 'Due ${_fmtDate(t.nextRentReviewDate!)} — ${t.nextRentReviewDate!.difference(now).inDays} days away',
-        ),
-      if (t.noticeServedDate != null && t.noticeGivenBy == 'landlord')
-        _AlertItem(
-          icon: Icons.gavel_outlined,
-          color: const Color(0xFFEF4444),
-          title: 'Notice to vacate served',
-          subtitle: t.expectedVacateDate != null
-              ? 'Expected to vacate ${_fmtDate(t.expectedVacateDate!)}'
-              : 'A notice has been served on your tenancy',
-        ),
-    ];
-
-    // Open repairs for this tenancy (for the bento row).
-    final openRepairs = (ref.watch(tenantIncidentsProvider).valueOrNull ?? [])
-        .where((i) => i.tenancyId == t.tenancyId && i.status != 'completed')
-        .length;
-    final landlordFirstName = t.landlord?.fullName?.trim().split(' ').first;
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
 
-      // ── 1. Home hero — address, next rent and lease progress in ONE card,
-      //       mirroring the landlord dashboard's portfolio hero. Previously
-      //       this was a property card followed by a separate rent-countdown
-      //       card, which repeated the rent figure and rendered the lease
-      //       progress bar twice back-to-back.
-      _TenantHomeHero(tenancy: t, progress: progress, daysLeft: daysLeft),
+      // ── 1. Tenancy details — landlord, rent, deposit, lease dates ────
+      _OverviewTenancyCard(tenancy: t),
 
-      // ── 2. Bento stats — same tiles as the landlord overview. Replaces the
-      //       old _StatTile/_DepositTile blocks, which mixed three unrelated
-      //       tinted panels (teal, purple, amber) inside one card.
-      const SizedBox(height: 12),
-      Row(children: [
-        if (landlordFirstName != null) ...[
-          BentoStat(
-            value: landlordFirstName,
-            label: 'Landlord',
-            icon: Icons.person_outline_rounded,
-            color: const Color(0xFF8B5CF6),
-          ),
-          const SizedBox(width: 10),
-        ],
-        if (hasDeposit) ...[
-          BentoStat(
-            value: fmt.format(t.depositAmount),
-            label: depositProtected
-                ? '${t.depositScheme ?? "DPS"} protected'
-                : 'Not protected',
-            icon: Icons.lock_outline_rounded,
-            color: depositProtected ? p.green : p.amber,
-            onTap: () => showDepositDisputeSheet(context, tenancy: t),
-          ),
-          const SizedBox(width: 10),
-        ],
-        BentoStat(
-          value: '$openRepairs',
-          label: 'Open repair${openRepairs == 1 ? "" : "s"}',
-          icon: Icons.build_outlined,
-          color: openRepairs > 0 ? const Color(0xFFF97316) : p.green,
-        ),
-      ]),
-
-      // ── 3. Alerts — things that need attention ───────────────────────
-      if (alerts.isNotEmpty) ...[
-        const SizedBox(height: 20),
-        _HomeSectionLabel(label: 'Needs attention', count: alerts.length),
-        const SizedBox(height: 8),
-        ...alerts.map((a) => Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: _AlertCard(item: a, p: p),
-        )),
-      ],
-
-      // ── 4. Compliance checklist ──────────────────────────────────────
+      // ── 2. Compliance checklist ──────────────────────────────────────
       const SizedBox(height: 20),
       _HomeSectionLabel(label: 'Right to Rent',
           subtitle: rtrVerified && hasShareCode ? 'All complete' : null,
@@ -1622,14 +1410,95 @@ class _ActiveTenancySection extends ConsumerWidget {
       const SizedBox(height: 32),
     ]);
   }
+}
 
-  static String _fmtDate(DateTime d) =>
-      '${d.day}/${d.month}/${d.year}';
+// ─── Alerts for a tenancy (rendered on Overview's Needs attention) ───────────
+List<_AlertItem> _tenancyAlerts(Tenancy t) {
+  final fmt = NumberFormat.currency(symbol: '£', decimalDigits: 0);
+  final now = DateTime.now();
+  String fmtDate(DateTime d) => '${d.day}/${d.month}/${d.year}';
 
-  static String _fmtShort(DateTime d) {
-    const months = ['Jan','Feb','Mar','Apr','May','Jun',
-                    'Jul','Aug','Sep','Oct','Nov','Dec'];
-    return '${d.day} ${months[d.month - 1]} ${d.year}';
+  final hasDeposit       = (t.depositAmount ?? 0) > 0;
+  final depositProtected = t.depositRef != null && t.depositRef!.isNotEmpty;
+  final hasRentReview = t.nextRentReviewDate != null &&
+      t.nextRentReviewDate!.isAfter(now) &&
+      t.nextRentReviewDate!.difference(now).inDays <= 60;
+
+  return [
+    if (hasDeposit && !depositProtected)
+      _AlertItem(
+        icon: Icons.account_balance_outlined,
+        color: const Color(0xFFF59E0B),
+        title: 'Deposit not protected',
+        subtitle: '${fmt.format(t.depositAmount)} — chase your landlord to register it',
+      ),
+    if (hasRentReview)
+      _AlertItem(
+        icon: Icons.event_note_outlined,
+        color: const Color(0xFFF59E0B),
+        title: 'Rent review coming up',
+        subtitle: 'Due ${fmtDate(t.nextRentReviewDate!)} — ${t.nextRentReviewDate!.difference(now).inDays} days away',
+      ),
+    if (t.noticeServedDate != null && t.noticeGivenBy == 'landlord')
+      _AlertItem(
+        icon: Icons.gavel_outlined,
+        color: const Color(0xFFEF4444),
+        title: 'Notice to vacate served',
+        subtitle: t.expectedVacateDate != null
+            ? 'Expected to vacate ${fmtDate(t.expectedVacateDate!)}'
+            : 'A notice has been served on your tenancy',
+      ),
+  ];
+}
+
+// ─── Stat tiles for a tenancy (rendered under the Overview hero) ─────────────
+class _TenancyStatsRow extends ConsumerWidget {
+  final Tenancy tenancy;
+  final VoidCallback? onGoToMaintenance;
+  const _TenancyStatsRow({required this.tenancy, this.onGoToMaintenance});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p   = AbodePalette.of(context);
+    final fmt = NumberFormat.currency(symbol: '£', decimalDigits: 0);
+    final t   = tenancy;
+    final hasDeposit       = (t.depositAmount ?? 0) > 0;
+    final depositProtected = t.depositRef != null && t.depositRef!.isNotEmpty;
+    final landlordFirstName = t.landlord?.fullName?.trim().split(' ').first;
+    final openRepairs = (ref.watch(tenantIncidentsProvider).valueOrNull ?? [])
+        .where((i) => i.tenancyId == t.tenancyId && i.status != 'completed')
+        .length;
+
+    return Row(children: [
+      if (landlordFirstName != null) ...[
+        BentoStat(
+          value: landlordFirstName,
+          label: 'Landlord',
+          icon: Icons.person_outline_rounded,
+          color: const Color(0xFF8B5CF6),
+        ),
+        const SizedBox(width: 10),
+      ],
+      if (hasDeposit) ...[
+        BentoStat(
+          value: fmt.format(t.depositAmount),
+          label: depositProtected
+              ? '${t.depositScheme ?? "DPS"} protected'
+              : 'Not protected',
+          icon: Icons.lock_outline_rounded,
+          color: depositProtected ? p.green : p.amber,
+          onTap: () => showDepositDisputeSheet(context, tenancy: t),
+        ),
+        const SizedBox(width: 10),
+      ],
+      BentoStat(
+        value: '$openRepairs',
+        label: 'Open repair${openRepairs == 1 ? "" : "s"}',
+        icon: Icons.build_outlined,
+        color: openRepairs > 0 ? const Color(0xFFF97316) : p.green,
+        onTap: onGoToMaintenance,
+      ),
+    ]);
   }
 }
 
@@ -1639,9 +1508,7 @@ class _ActiveTenancySection extends ConsumerWidget {
 // slim progress bar — teal instead of green, "MY HOME" instead of "PORTFOLIO".
 class _TenantHomeHero extends ConsumerWidget {
   final Tenancy tenancy;
-  final double? progress; // lease progress 0–1
-  final int? daysLeft;    // days until lease end
-  const _TenantHomeHero({required this.tenancy, this.progress, this.daysLeft});
+  const _TenantHomeHero({required this.tenancy});
 
   DateTime _nextRentDate() {
     final now      = DateTime.now();
@@ -1669,6 +1536,16 @@ class _TenantHomeHero extends ConsumerWidget {
     final rent     = t.monthlyRent;
     final nextDue  = _nextRentDate();
     final daysToRent = nextDue.difference(DateTime.now()).inDays;
+
+    // Lease progress
+    double? progress;
+    int? daysLeft;
+    if (t.startDate != null && t.endDate != null) {
+      final total   = t.endDate!.difference(t.startDate!).inDays;
+      final elapsed = DateTime.now().difference(t.startDate!).inDays;
+      progress = (total > 0) ? (elapsed / total).clamp(0.0, 1.0) : null;
+      daysLeft = t.endDate!.difference(DateTime.now()).inDays;
+    }
 
     final payments = ref.watch(rentPaymentsProvider(t.tenancyId)).valueOrNull ?? [];
     final isPaid = payments.where((pay) =>
