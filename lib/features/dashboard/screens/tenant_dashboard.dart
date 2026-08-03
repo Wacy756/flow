@@ -390,16 +390,6 @@ class _RentCountdownCard extends ConsumerWidget {
     final fmt      = NumberFormat.currency(symbol: '£', decimalDigits: 0);
     final color    = daysLeft <= 3 ? p.red : daysLeft <= 7 ? p.amber : _accent;
 
-    final hasEndDate  = tenancy.endDate != null && tenancy.startDate != null;
-    double? progress;
-    int? daysUntilEnd;
-    if (hasEndDate) {
-      final total   = tenancy.endDate!.difference(tenancy.startDate!).inDays;
-      final elapsed = DateTime.now().difference(tenancy.startDate!).inDays;
-      progress      = (total > 0 ? elapsed / total : 0.0).clamp(0.0, 1.0);
-      daysUntilEnd  = tenancy.endDate!.difference(DateTime.now()).inDays;
-    }
-
     // Check if current period's rent has been paid
     final payments = ref.watch(rentPaymentsProvider(tenancy.tenancyId)).valueOrNull ?? [];
     final currentPayment = payments.where((pay) =>
@@ -465,29 +455,9 @@ class _RentCountdownCard extends ConsumerWidget {
             ),
           ),
         ]),
-        if (hasEndDate && progress != null && daysUntilEnd != null && daysUntilEnd >= 0) ...[
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('Tenancy progress', style: TextStyle(color: p.sub, fontSize: 11)),
-              Text(
-                daysUntilEnd > 0 ? '$daysUntilEnd days remaining' : 'Ends today',
-                style: TextStyle(color: p.sub, fontSize: 11),
-              ),
-            ],
-          ),
-          const SizedBox(height: 5),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: progress,
-              backgroundColor: p.border,
-              valueColor: AlwaysStoppedAnimation(daysUntilEnd <= 60 ? p.amber : _accent),
-              minHeight: 5,
-            ),
-          ),
-        ],
+        // Note: no lease-progress bar here. This card sits directly under
+        // surfaces that already show it (the My Home hero, the Overview
+        // sidebar) and rendering it twice back-to-back read as a bug.
       ]),
     );
   }
@@ -1663,6 +1633,192 @@ class _ActiveTenancySection extends ConsumerWidget {
   }
 }
 
+// ─── Home hero ────────────────────────────────────────────────────────────────
+// The tenant counterpart of the landlord dashboard's PortfolioHeroCard: same
+// gradient ground, glowing eyebrow pill, one large ultralight figure and a
+// slim progress bar — teal instead of green, "MY HOME" instead of "PORTFOLIO".
+class _TenantHomeHero extends ConsumerWidget {
+  final Tenancy tenancy;
+  final double? progress; // lease progress 0–1
+  final int? daysLeft;    // days until lease end
+  const _TenantHomeHero({required this.tenancy, this.progress, this.daysLeft});
+
+  DateTime _nextRentDate() {
+    final now      = DateTime.now();
+    final startDay = tenancy.startDate?.day ?? 1;
+    var candidate  = DateTime(now.year, now.month, startDay);
+    if (candidate.isBefore(now)) {
+      final nextMonth = now.month == 12 ? 1 : now.month + 1;
+      final nextYear  = now.month == 12 ? now.year + 1 : now.year;
+      candidate = DateTime(nextYear, nextMonth, startDay);
+    }
+    return candidate;
+  }
+
+  static const _months = ['Jan','Feb','Mar','Apr','May','Jun',
+                          'Jul','Aug','Sep','Oct','Nov','Dec'];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p      = AbodePalette.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fmt    = NumberFormat.currency(symbol: '£', decimalDigits: 0);
+    final t      = tenancy;
+    final bigNumColor = isDark ? Colors.white : p.text;
+
+    final rent     = t.monthlyRent;
+    final nextDue  = _nextRentDate();
+    final daysToRent = nextDue.difference(DateTime.now()).inDays;
+
+    final payments = ref.watch(rentPaymentsProvider(t.tenancyId)).valueOrNull ?? [];
+    final isPaid = payments.where((pay) =>
+        pay.dueDate.year == nextDue.year && pay.dueDate.month == nextDue.month)
+        .firstOrNull?.isPaid ?? false;
+
+    final dueColor = isPaid
+        ? p.green
+        : daysToRent <= 3 ? p.red : daysToRent <= 7 ? p.amber : p.sub;
+    final dueLabel = isPaid
+        ? 'Paid — awaiting confirmation'
+        : 'Due ${nextDue.day} ${_months[nextDue.month - 1]}'
+          ' · ${daysToRent == 0 ? "today" : daysToRent == 1 ? "tomorrow" : "in $daysToRent days"}';
+
+    return Container(
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: isDark
+              ? [const Color(0xFF0E0F10), const Color(0xFF070708)]
+              : [p.card, p.surface],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: _accent.withValues(alpha: 0.15)),
+        boxShadow: [BoxShadow(
+          color: _accent.withValues(alpha: 0.08),
+          blurRadius: 32, offset: const Offset(0, 10),
+        )],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+
+        // Top row — eyebrow + status
+        Row(children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            decoration: BoxDecoration(
+              color: _accent.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: _accent.withValues(alpha: 0.2)),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Container(
+                width: 6, height: 6,
+                decoration: BoxDecoration(
+                  color: _accent, shape: BoxShape.circle,
+                  boxShadow: [BoxShadow(color: _accent.withValues(alpha: 0.6), blurRadius: 4)],
+                ),
+              ),
+              const SizedBox(width: 5),
+              Text('MY HOME',
+                style: TextStyle(color: _accent, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.8)),
+            ]),
+          ),
+          const Spacer(),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: _statusColor(t.status, p).withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(_humaniseStatus(t.status),
+                style: TextStyle(color: _statusColor(t.status, p),
+                    fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.3)),
+          ),
+        ]),
+        const SizedBox(height: 14),
+
+        // Address
+        Text(t.addressLine1,
+            style: TextStyle(color: bigNumColor, fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: -0.4),
+            maxLines: 2, overflow: TextOverflow.ellipsis),
+        const SizedBox(height: 2),
+        Text(t.postcode, style: TextStyle(color: p.sub, fontSize: 12)),
+
+        // Big number — next rent
+        if (rent != null) ...[
+          const SizedBox(height: 16),
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('NEXT RENT',
+                style: TextStyle(color: p.sub, fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 1.1)),
+              const SizedBox(height: 3),
+              Text(fmt.format(rent),
+                style: TextStyle(
+                  color: bigNumColor,
+                  fontSize: 44,
+                  fontWeight: FontWeight.w200,
+                  letterSpacing: -2.2,
+                  height: 1.0,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                )),
+              const SizedBox(height: 4),
+              Text(dueLabel, style: TextStyle(color: dueColor, fontSize: 13)),
+            ])),
+            const SizedBox(width: 10),
+            GestureDetector(
+              onTap: () => showTenantRentSheet(context, tenancy: t, dueDate: nextDue),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
+                decoration: BoxDecoration(
+                  color: isPaid ? p.green.withValues(alpha: 0.12) : _accent,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: isPaid ? null : [
+                    BoxShadow(color: _accent.withValues(alpha: 0.25), blurRadius: 6, offset: const Offset(0, 2)),
+                  ],
+                ),
+                child: Text(
+                  isPaid ? 'Paid ✓' : 'Pay',
+                  style: TextStyle(
+                    color: isPaid ? p.green : Colors.white,
+                    fontSize: 14, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ]),
+        ],
+
+        // Lease progress
+        if (t.startDate != null && t.endDate != null && progress != null) ...[
+          const SizedBox(height: 18),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Text(
+              '${t.startDate!.day} ${_months[t.startDate!.month - 1]} ${t.startDate!.year}'
+              ' → ${t.endDate!.day} ${_months[t.endDate!.month - 1]} ${t.endDate!.year}',
+              style: TextStyle(color: p.sub, fontSize: 11)),
+            Text(
+              daysLeft != null && daysLeft! > 0 ? '${daysLeft!} days left' : 'Ended',
+              style: TextStyle(
+                color: daysLeft != null && daysLeft! <= 60 ? p.amber : _accent,
+                fontSize: 11, fontWeight: FontWeight.w600)),
+          ]),
+          const SizedBox(height: 7),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              value: progress,
+              backgroundColor: bigNumColor.withValues(alpha: 0.06),
+              valueColor: AlwaysStoppedAnimation(
+                daysLeft != null && daysLeft! <= 60 ? p.amber : _accent),
+              minHeight: 3,
+            ),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
 // ─── Alert item data ──────────────────────────────────────────────────────────
 class _AlertItem {
   final IconData icon;
@@ -1671,75 +1827,6 @@ class _AlertItem {
   final String subtitle;
   const _AlertItem({required this.icon, required this.color,
       required this.title, required this.subtitle});
-}
-
-// ─── Stat tile (coloured pill) ────────────────────────────────────────────────
-class _StatTile extends StatelessWidget {
-  final String label, value;
-  final IconData icon;
-  final Color color;
-  final AbodePalette p;
-  const _StatTile({required this.label, required this.value,
-      required this.icon, required this.color, required this.p});
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.07),
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Row(children: [
-      Icon(icon, size: 16, color: color),
-      const SizedBox(width: 8),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: TextStyle(color: p.muted, fontSize: 10, fontWeight: FontWeight.w500)),
-        Text(value,
-            style: TextStyle(color: p.text, fontSize: 13, fontWeight: FontWeight.w700),
-            maxLines: 1, overflow: TextOverflow.ellipsis),
-      ])),
-    ]),
-  );
-}
-
-// ─── Deposit tile ─────────────────────────────────────────────────────────────
-class _DepositTile extends StatelessWidget {
-  final Tenancy tenancy;
-  final NumberFormat fmt;
-  final AbodePalette p;
-  const _DepositTile({required this.tenancy, required this.fmt, required this.p});
-  @override
-  Widget build(BuildContext context) {
-    final t = tenancy;
-    final protected = t.depositRef != null && t.depositRef!.isNotEmpty;
-    final color = protected ? p.green : p.amber;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(children: [
-        Icon(Icons.lock_outline_rounded, size: 16, color: color),
-        const SizedBox(width: 8),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Deposit', style: TextStyle(color: p.muted, fontSize: 10, fontWeight: FontWeight.w500)),
-          Text(fmt.format(t.depositAmount),
-              style: TextStyle(color: p.text, fontSize: 13, fontWeight: FontWeight.w700)),
-        ])),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Text(
-            protected ? '${t.depositScheme ?? "DPS"} Protected' : 'Not protected',
-            style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w700),
-          ),
-        ),
-      ]),
-    );
-  }
 }
 
 // ─── Section label with optional status ──────────────────────────────────────

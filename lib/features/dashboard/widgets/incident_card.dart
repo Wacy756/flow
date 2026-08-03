@@ -29,6 +29,8 @@ class IncidentCard extends StatelessWidget {
     final ageColor   = isOverdue ? p.red : isWarning ? p.amber : p.muted;
     final ageLabel   = age == 0 ? 'Today' : age == 1 ? '1d ago' : '${age}d ago';
 
+    // No coloured side-stripe: the status pill already carries the state, and
+    // an accent stripe on every card reads as template noise, not signal.
     return Container(
       clipBehavior: Clip.hardEdge,
       decoration: BoxDecoration(
@@ -39,14 +41,10 @@ class IncidentCard extends StatelessWidget {
       ),
       child: IntrinsicHeight(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-
-          // ── Left status bar ───────────────────────────────────────────
-          Container(width: 4, color: statusColor),
-
           // ── Content ───────────────────────────────────────────────────
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 13, 14, 12),
+              padding: const EdgeInsets.fromLTRB(16, 13, 14, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
