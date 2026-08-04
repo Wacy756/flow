@@ -190,6 +190,34 @@ final contractorTermsAcceptedProvider =
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
 typedef ContractorTermsAcceptedRef = AutoDisposeFutureProviderRef<bool>;
+String _$jobSettlementsHash() => r'868d51eb2610946d5a0e4e79de61eb04515f095d';
+
+/// Settlement records keyed by job id.
+///
+/// Deliberately takes no arguments. A `List<String>` family parameter would
+/// break Riverpod caching — Dart lists compare by identity, so every rebuild
+/// would create a fresh provider and refetch in a loop. RLS on payout_releases
+/// already limits these rows to jobs the caller is a party to, so fetching
+/// "mine" and indexing by job is both cheaper and correct.
+///
+/// Copied from [jobSettlements].
+@ProviderFor(jobSettlements)
+final jobSettlementsProvider =
+    AutoDisposeFutureProvider<Map<String, JobSettlement>>.internal(
+      jobSettlements,
+      name: r'jobSettlementsProvider',
+      debugGetCreateSourceHash:
+          const bool.fromEnvironment('dart.vm.product')
+              ? null
+              : _$jobSettlementsHash,
+      dependencies: null,
+      allTransitiveDependencies: null,
+    );
+
+@Deprecated('Will be removed in 3.0. Use Ref instead')
+// ignore: unused_element
+typedef JobSettlementsRef =
+    AutoDisposeFutureProviderRef<Map<String, JobSettlement>>;
 String _$contractorCertificationsHash() =>
     r'f1c8fd4249fb19dc5748a0cf530ca63e208b5bb4';
 
@@ -248,7 +276,7 @@ final acceptContractorTermsProvider = AutoDisposeNotifierProvider<
 );
 
 typedef _$AcceptContractorTerms = AutoDisposeNotifier<AsyncValue<void>>;
-String _$reviewJobReportHash() => r'e0269bfd49c046518ed2887db17687d6a3c7f2ef';
+String _$reviewJobReportHash() => r'58db0d40421014b40d72412000932e665f6989d0';
 
 /// See also [ReviewJobReport].
 @ProviderFor(ReviewJobReport)
@@ -265,6 +293,25 @@ final reviewJobReportProvider =
     );
 
 typedef _$ReviewJobReport = AutoDisposeNotifier<AsyncValue<void>>;
+String _$markPayoutSettledHash() => r'91805b9f305787e65be4e8fe636558fd73f57eba';
+
+/// Landlord records that they have genuinely paid the contractor, off-platform.
+///
+/// Copied from [MarkPayoutSettled].
+@ProviderFor(MarkPayoutSettled)
+final markPayoutSettledProvider =
+    AutoDisposeNotifierProvider<MarkPayoutSettled, AsyncValue<void>>.internal(
+      MarkPayoutSettled.new,
+      name: r'markPayoutSettledProvider',
+      debugGetCreateSourceHash:
+          const bool.fromEnvironment('dart.vm.product')
+              ? null
+              : _$markPayoutSettledHash,
+      dependencies: null,
+      allTransitiveDependencies: null,
+    );
+
+typedef _$MarkPayoutSettled = AutoDisposeNotifier<AsyncValue<void>>;
 String _$submitCertificationHash() =>
     r'8c2a44ba18f07390bf343dd0d52b1f7f087494f8';
 

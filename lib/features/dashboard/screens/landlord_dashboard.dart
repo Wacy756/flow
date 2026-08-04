@@ -28,6 +28,9 @@ import '../widgets/job_review_sheet.dart';
 import '../widgets/quote_review_sheet.dart';
 import '../widgets/compliance_docs_panel.dart';
 import '../widgets/incident_card.dart';
+import '../widgets/assign_contractor_sheet.dart';
+import '../widgets/mark_paid_sheet.dart';
+import 'landlord_contractors_screen.dart';
 import '../widgets/incident_comments_sheet.dart';
 import '../widgets/notifications_sheet.dart';
 import '../widgets/pet_request_response_sheet.dart';
@@ -1167,6 +1170,30 @@ class _IncidentsContent extends ConsumerStatefulWidget {
 class _IncidentsContentState extends ConsumerState<_IncidentsContent> {
   bool _archive = false;
 
+  void _openContractors() => Navigator.of(context).push(
+    MaterialPageRoute(builder: (_) => const LandlordContractorsScreen()));
+
+  /// Shared by the desktop and mobile lists so the two never drift apart.
+  Future<void> _handleAction(String action, Incident incident) async {
+    final n = ref.read(incidentActionsProvider.notifier);
+    if (action == 'approve_incident') {
+      await n.approveIncident(incident.id);
+    } else if (action == 'review_quote') {
+      if (mounted) showQuoteReviewSheet(context, incident: incident);
+    } else if (action == 'review_work') {
+      if (mounted) showJobReviewSheet(context, incident: incident);
+    } else if (action == 'view_dispute') {
+      if (mounted) showDisputeDetailSheet(context, incident: incident, role: 'landlord');
+    } else if (action == 'assign_contractor') {
+      if (mounted) {
+        showAssignContractorSheet(context,
+          job: incident, onManageContractors: _openContractors);
+      }
+    } else if (action == 'mark_paid') {
+      if (mounted) showMarkPaidSheet(context, job: incident);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = AbodePalette.of(context);
@@ -1187,18 +1214,7 @@ class _IncidentsContentState extends ConsumerState<_IncidentsContent> {
                 child: IncidentCard(
                   incident: incident,
                   role: 'landlord',
-                  onAction: (action) async {
-                    final n = ref.read(incidentActionsProvider.notifier);
-                    if (action == 'approve_incident') {
-                      await n.approveIncident(incident.id);
-                    } else if (action == 'review_quote') {
-                      if (context.mounted) showQuoteReviewSheet(context, incident: incident);
-                    } else if (action == 'review_work') {
-                      if (context.mounted) showJobReviewSheet(context, incident: incident);
-                    } else if (action == 'view_dispute') {
-                      if (context.mounted) showDisputeDetailSheet(context, incident: incident, role: 'landlord');
-                    }
-                  },
+                  onAction: (action) => _handleAction(action, incident),
                   onViewThread: () => showIncidentCommentsSheet(context,
                     incidentId: incident.id, incidentTitle: incident.title, role: 'landlord'),
                 ),
@@ -1214,18 +1230,7 @@ class _IncidentsContentState extends ConsumerState<_IncidentsContent> {
         itemBuilder: (_, i) => IncidentCard(
           incident: incidents[i],
           role: 'landlord',
-          onAction: (action) async {
-            final n = ref.read(incidentActionsProvider.notifier);
-            if (action == 'approve_incident') {
-              await n.approveIncident(incidents[i].id);
-            } else if (action == 'review_quote') {
-              if (context.mounted) showQuoteReviewSheet(context, incident: incidents[i]);
-            } else if (action == 'review_work') {
-              if (context.mounted) showJobReviewSheet(context, incident: incidents[i]);
-            } else if (action == 'view_dispute') {
-              if (context.mounted) showDisputeDetailSheet(context, incident: incidents[i], role: 'landlord');
-            }
-          },
+          onAction: (action) => _handleAction(action, incidents[i]),
           onViewThread: () => showIncidentCommentsSheet(context,
             incidentId: incidents[i].id, incidentTitle: incidents[i].title, role: 'landlord'),
         ),
@@ -1246,6 +1251,8 @@ class _IncidentsContentState extends ConsumerState<_IncidentsContent> {
                 color: p.text, fontSize: 22,
                 fontWeight: FontWeight.w700, letterSpacing: -0.5)),
             const Spacer(),
+            _MyContractorsButton(p: p, onTap: _openContractors),
+            const SizedBox(width: 10),
             _SegmentedControl(
               left: 'Open',
               right: 'Done',
@@ -1302,6 +1309,40 @@ class _IncidentsContentState extends ConsumerState<_IncidentsContent> {
 }
 
 // ─── Segmented control ────────────────────────────────────────────────────────
+// ─── "My contractors" entry point ─────────────────────────────────────────────
+// Lives in the Maintenance header rather than the sidebar: contractors exist to
+// service maintenance jobs, and a sixth top-level tab would crowd the nav.
+class _MyContractorsButton extends StatelessWidget {
+  final AbodePalette p;
+  final VoidCallback onTap;
+  const _MyContractorsButton({required this.p, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.of(context).size.width < 700;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: EdgeInsets.symmetric(horizontal: compact ? 9 : 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: p.card,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: p.border),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.handyman_outlined, size: 14, color: p.sub),
+          if (!compact) ...[
+            const SizedBox(width: 6),
+            Text('My contractors',
+              style: TextStyle(color: p.sub, fontSize: 12.5,
+                  fontWeight: FontWeight.w600)),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
 class _SegmentedControl extends StatelessWidget {
   final String left, right;
   final bool showLeft;

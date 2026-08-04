@@ -586,8 +586,9 @@ class ResolveDispute extends _$ResolveDispute {
         'dispute_resolved_by':  user.id,
       }).eq('id', incidentId);
 
-      // Release payout via edge function so payout_releases log is written
-      // and the contractor gets the "Payment released" notification.
+      // Approve payment via the edge function so the payout_releases audit row
+      // is written and the contractor gets the "Payment approved" notification.
+      // No money moves here — the landlord settles directly.
       if (favourContractor) {
         try {
           await supabase.functions.invoke('release-payout', body: {'job_id': incidentId});
@@ -607,7 +608,8 @@ class ResolveDispute extends _$ResolveDispute {
 
       if (contractorId != null) {
         final body = payoutStatus == 'released'
-            ? 'The landlord has accepted your response. Payment will be released shortly.'
+            ? 'The landlord has accepted your response and approved your payment. '
+              'They pay you directly — you\'ll see it marked as paid here once they confirm.'
             : 'The landlord has decided to withhold payment. Contact Abode support if you disagree.';
         await supabase.from('notifications').insert({
           'user_id':     contractorId,
@@ -1474,21 +1476,41 @@ Future<List<Incident>> contractorJobs(Ref ref) async {
 // Contractor — available jobs (approved, unassigned)
 // ---------------------------------------------------------------------------
 
+/// Open jobs a contractor may pick up. Two independent sources:
+///
+///   * Jobs from landlords who have added me to their own contractor list.
+///     These show regardless of central vetting and regardless of my service
+///     areas — if my landlord posts a job, I want to see it.
+///   * The open pool, but only if Abode has centrally vetted me, and only
+///     within the postcode prefixes I cover.
+///
+/// RLS enforces the same rule server-side (contractor_can_see_tenancy /
+/// incidents_read), so this filter is for relevance, not for security.
 @riverpod
 Future<List<Incident>> availableJobs(Ref ref) async {
   final user = supabase.auth.currentUser;
   if (user == null) return [];
 
-  // Guard: only approved contractors may fetch available jobs
   final cpRow = await supabase
       .from('contractor_details')
       .select('verification_status, service_areas')
       .eq('contractor_id', user.id)
       .maybeSingle();
-  if (cpRow == null || cpRow['verification_status'] != 'approved') return [];
 
-  // Extract postcode prefixes from service areas
-  final rawAreas = cpRow['service_areas'];
+  final isVetted = cpRow?['verification_status'] == 'approved';
+
+  // Landlords who have actively linked me.
+  final linkRows = await supabase.rpc('list_my_landlords');
+  final myLandlords = (linkRows as List)
+      .map((r) => Map<String, dynamic>.from(r as Map))
+      .where((r) => r['status'] == 'active')
+      .map((r) => r['landlord_id'] as String)
+      .toSet();
+
+  // Nothing to show: not vetted for the pool and nobody has linked me.
+  if (!isVetted && myLandlords.isEmpty) return [];
+
+  final rawAreas = cpRow?['service_areas'];
   final prefixes = rawAreas is List
       ? rawAreas
           .map((a) => (a is Map ? a['postcode_prefix']?.toString() ?? '' : '').toUpperCase())
@@ -1496,22 +1518,28 @@ Future<List<Incident>> availableJobs(Ref ref) async {
           .toList()
       : <String>[];
 
-  // If no service areas configured, return empty before hitting the DB
-  if (prefixes.isEmpty) return [];
-
   final rows = await supabase
       .from('incidents')
-      .select('*')
+      .select('*, tenancy:tenancies!tenancy_id(landlord_id)')
       .eq('status', 'approved')
       .isFilter('contractor_id', null)
       .order('created_at', ascending: false);
 
-  // Filter in Dart using the denormalized property_postcode column (no join needed)
   return (rows as List)
       .where((r) {
         final map = r as Map;
         final declined = (map['declined_by'] as List? ?? []);
         if (declined.contains(user.id)) return false;
+
+        final tenancy = map['tenancy'];
+        final landlordId =
+            tenancy is Map ? tenancy['landlord_id'] as String? : null;
+
+        // My own landlord's job — always relevant.
+        if (landlordId != null && myLandlords.contains(landlordId)) return true;
+
+        // Otherwise it's a pool job: vetted contractors, in-area only.
+        if (!isVetted || prefixes.isEmpty) return false;
         final postcode = ((map['property_postcode'] as String?) ?? '').toUpperCase();
         return prefixes.any((prefix) => postcode.startsWith(prefix));
       })

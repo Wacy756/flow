@@ -1106,7 +1106,9 @@ class EarningsCardMock extends StatelessWidget {
           ),
         ]),
         const SizedBox(height: 18),
-        const Text('TOTAL EARNED',
+        // Mirrors the real contractor dashboard: money received, not money
+        // merely approved. Keep these labels in step with _EarningsHeroCard.
+        const Text('PAID TO YOU',
             style: TextStyle(color: Color(0xFF4A4A52), fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 1.1)),
         const SizedBox(height: 4),
         const Text('£12,480',
@@ -1141,13 +1143,14 @@ class EarningsCardMock extends StatelessWidget {
             child: Row(mainAxisSize: MainAxisSize.min, children: const [
               Icon(Icons.schedule_rounded, size: 11, color: kAmber),
               SizedBox(width: 4),
-              Text('£320 pending', style: TextStyle(color: kAmber, fontSize: 11, fontWeight: FontWeight.w600)),
+              Text('£320 approved, awaiting payment',
+                  style: TextStyle(color: kAmber, fontSize: 11, fontWeight: FontWeight.w600)),
             ]),
           ),
         ]),
         const SizedBox(height: 18),
         Row(mainAxisAlignment: MainAxisAlignment.end, children: const [
-          Text('View payout history',
+          Text('View payments',
               style: TextStyle(color: Color(0xFF666670), fontSize: 12, fontWeight: FontWeight.w500)),
           SizedBox(width: 4),
           Icon(Icons.arrow_forward_rounded, size: 13, color: Color(0xFF666670)),

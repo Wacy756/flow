@@ -466,9 +466,20 @@ final contractorJobsProvider =
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
 typedef ContractorJobsRef = AutoDisposeFutureProviderRef<List<Incident>>;
-String _$availableJobsHash() => r'0f2ebc0e7fa4dea98d45fa362eefbee5f08817c0';
+String _$availableJobsHash() => r'b792cbd5b5d3f719cfe032446703c81a032acb3b';
 
-/// See also [availableJobs].
+/// Open jobs a contractor may pick up. Two independent sources:
+///
+///   * Jobs from landlords who have added me to their own contractor list.
+///     These show regardless of central vetting and regardless of my service
+///     areas — if my landlord posts a job, I want to see it.
+///   * The open pool, but only if Abode has centrally vetted me, and only
+///     within the postcode prefixes I cover.
+///
+/// RLS enforces the same rule server-side (contractor_can_see_tenancy /
+/// incidents_read), so this filter is for relevance, not for security.
+///
+/// Copied from [availableJobs].
 @ProviderFor(availableJobs)
 final availableJobsProvider =
     AutoDisposeFutureProvider<List<Incident>>.internal(
@@ -1709,7 +1720,7 @@ final incidentActionsProvider =
     );
 
 typedef _$IncidentActions = AutoDisposeNotifier<AsyncValue<void>>;
-String _$resolveDisputeHash() => r'8ba1689767c31c4f5b5d57a6b3c06df0f60cf63a';
+String _$resolveDisputeHash() => r'b03f07af02f4db455b3b6a2b5480ff0149026835';
 
 /// See also [ResolveDispute].
 @ProviderFor(ResolveDispute)

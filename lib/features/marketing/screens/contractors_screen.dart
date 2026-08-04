@@ -52,8 +52,11 @@ class _Hero extends StatelessWidget {
           ]),
         ),
         const SizedBox(height: 28),
+        // Abode does not pay contractors — landlords do, directly. The promise
+        // here is a clear record of what was agreed and what was paid, not a
+        // payment rail we do not have.
         Text(
-          'Work that finds you.\nMoney that actually arrives.',
+          'Work that finds you.\nInvoices nobody can ignore.',
           textAlign: mobile ? TextAlign.center : TextAlign.start,
           style: TextStyle(
             fontSize: mobile ? 40 : 54,
@@ -65,9 +68,10 @@ class _Hero extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         Text(
-          'Abode sends you jobs in your trade and your area, '
-          'keeps the quote, invoice and payment in one place, '
-          'and pays you through the platform. No chasing. No lead fees.',
+          'Abode sends you jobs in your trade and your area, and keeps the quote, '
+          'the work and the payment record in one place. The landlord pays you '
+          'directly — we hold the dated proof of what they approved and what '
+          'they paid. No lead fees.',
           textAlign: mobile ? TextAlign.center : TextAlign.start,
           style: const TextStyle(fontSize: 17, color: kSub, height: 1.55),
         ),
@@ -82,7 +86,7 @@ class _Hero extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 18),
-        const Text('4% per completed job · No subscription · Paid through the platform',
+        const Text('4% per completed job · No subscription · Paid direct by the landlord',
             style: TextStyle(fontSize: 13, color: kMuted)),
       ],
     );
@@ -175,13 +179,14 @@ class _PaidRow extends StatelessWidget {
         accent: _accent,
         flip: true,
         eyebrow: 'GET PAID',
-        title: 'Quote, invoice and get paid — in one thread.',
+        title: 'Quote, invoice and chase nothing — in one thread.',
         body: 'No more “did you get my invoice?” Submit your quote in the app, '
-            'do the work, mark it complete. Payment is handled through the '
-            'platform with a full record, so everyone knows where things stand.',
+            'do the work, mark it complete. The landlord approves the amount and '
+            'pays you directly — Abode keeps the record of what was approved and '
+            'what has been paid, so nobody argues about where things stand.',
         points: const [
           'Submit quotes and invoices without leaving the job',
-          'Payment released through the platform — with an audit trail',
+          'A dated record of what the landlord approved, and what they paid',
           'Every message and photo kept against the job, for disputes',
         ],
         visual: Container(
@@ -205,7 +210,7 @@ class _PaidRow extends StatelessWidget {
             const SizedBox(height: 16),
             const _PayStep(icon: Icons.request_quote_outlined, color: kBlue, label: 'Quote submitted', detail: '£140 · accepted by landlord', done: true),
             const _PayStep(icon: Icons.build_outlined, color: kOrange, label: 'Work completed', detail: 'Marked done · photos attached', done: true),
-            const _PayStep(icon: Icons.account_balance_wallet_outlined, color: kGreen, label: 'Payout released', detail: 'You keep £134.40 · 4% fee £5.60', done: true, last: true),
+            const _PayStep(icon: Icons.account_balance_wallet_outlined, color: kGreen, label: 'Landlord paid you direct', detail: 'You keep £134.40 · 4% fee £5.60', done: true, last: true),
           ]),
         ),
       ),
@@ -454,8 +459,8 @@ class _Scenarios extends StatelessWidget {
         who: 'A plumber covering three postcodes',
         scenario: 'Used to find work through a letting agent who paid late and '
             'haggled every invoice.',
-        outcome: 'Now picks up nearby jobs in-app and gets paid through the platform — '
-            'no more month-end chasing.',
+        outcome: 'Now picks up nearby jobs in-app, with a dated record of every '
+            'approval — no more month-end chasing.',
       ),
       ScenarioCard(
         icon: Icons.electrical_services_outlined, accent: kAmber,

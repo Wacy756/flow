@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../core/supabase/supabase_client.dart';
+import '../models/payment_state.dart';
 import 'dashboard_providers.dart';
 
 part 'contractor_providers.g.dart';
@@ -223,9 +224,13 @@ class ReviewJobReport extends _$ReviewJobReport {
   @override
   AsyncValue<void> build() => const AsyncData(null);
 
+  /// Approve the work AND the amount. This does not pay anyone — Abode has no
+  /// payment rail. The landlord settles with the contractor directly and then
+  /// records it via MarkPayoutSettled below.
   Future<void> approve(String jobId, String reportId) async {
     state = const AsyncLoading();
     try {
+      // 'released' is the DB's enum value for "approved for payment".
       await supabase.from('job_reports').update({
         'landlord_approved': true,
         'reviewed_at': DateTime.now().toIso8601String(),
@@ -238,13 +243,15 @@ class ReviewJobReport extends _$ReviewJobReport {
         'status': 'completed',
       }).eq('id', jobId);
 
-      // Edge function handles payout_status, payment_status, payout_releases log,
-      // and the "Payment released" notification to the contractor.
+      // Edge function sets payout_status, writes the payout_releases audit row
+      // and sends the "Payment approved" notification. It deliberately does not
+      // touch payment_status — no money has moved.
       await supabase.functions.invoke('release-payout', body: {'job_id': jobId});
 
       ref.invalidate(contractorJobsProvider);
       ref.invalidate(landlordIncidentsProvider);
       ref.invalidate(tenantIncidentsProvider);
+      ref.invalidate(jobSettlementsProvider);
 
       state = const AsyncData(null);
     } catch (e, st) {
@@ -274,6 +281,84 @@ class ReviewJobReport extends _$ReviewJobReport {
       state = const AsyncData(null);
     } catch (e, st) {
       state = AsyncError(e, st);
+    }
+  }
+}
+
+// ─── Payment settlement ───────────────────────────────────────────────────────
+//
+// Abode moves no money. `release-payout` only records that the landlord
+// approved an amount; these providers cover the part where the landlord tells
+// us they actually paid, so the contractor sees a method and a date instead of
+// a bare "Paid".
+
+/// Settlement records keyed by job id.
+///
+/// Deliberately takes no arguments. A `List<String>` family parameter would
+/// break Riverpod caching — Dart lists compare by identity, so every rebuild
+/// would create a fresh provider and refetch in a loop. RLS on payout_releases
+/// already limits these rows to jobs the caller is a party to, so fetching
+/// "mine" and indexing by job is both cheaper and correct.
+@riverpod
+Future<Map<String, JobSettlement>> jobSettlements(Ref ref) async {
+  final user = supabase.auth.currentUser;
+  if (user == null) return {};
+
+  final rows = await supabase
+      .from('payout_releases')
+      .select('job_id, amount, released_at, settled_at, '
+              'settlement_method, settlement_reference')
+      .order('released_at', ascending: false);
+
+  final out = <String, JobSettlement>{};
+  for (final r in (rows as List)) {
+    final map = Map<String, dynamic>.from(r as Map);
+    final jobId = map['job_id'] as String;
+    // Ordered newest-first, so the first row per job wins.
+    out.putIfAbsent(jobId, () => JobSettlement(
+      jobId: jobId,
+      amount: (map['amount'] as num?)?.toDouble(),
+      approvedAt: map['released_at'] == null
+          ? null
+          : DateTime.tryParse(map['released_at'] as String),
+      settledAt: map['settled_at'] == null
+          ? null
+          : DateTime.tryParse(map['settled_at'] as String),
+      method: map['settlement_method'] as String?,
+      reference: map['settlement_reference'] as String?,
+    ));
+  }
+  return out;
+}
+
+/// Landlord records that they have genuinely paid the contractor, off-platform.
+@riverpod
+class MarkPayoutSettled extends _$MarkPayoutSettled {
+  @override
+  AsyncValue<void> build() => const AsyncData(null);
+
+  Future<bool> mark({
+    required String jobId,
+    required SettlementMethod method,
+    String? reference,
+    DateTime? settledAt,
+  }) async {
+    state = const AsyncLoading();
+    try {
+      await supabase.rpc('mark_payout_settled', params: {
+        'p_job_id': jobId,
+        'p_method': method.value,
+        'p_reference': (reference?.trim().isEmpty ?? true) ? null : reference!.trim(),
+        'p_settled_at': (settledAt ?? DateTime.now()).toUtc().toIso8601String(),
+      });
+      ref.invalidate(jobSettlementsProvider);
+      ref.invalidate(landlordIncidentsProvider);
+      ref.invalidate(contractorJobsProvider);
+      state = const AsyncData(null);
+      return true;
+    } catch (e, st) {
+      state = AsyncError(e, st);
+      return false;
     }
   }
 }

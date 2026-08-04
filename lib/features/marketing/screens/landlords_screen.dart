@@ -247,7 +247,7 @@ class _MoneyRow extends StatelessWidget {
             'and keep contractor payments and invoices in one tidy, auditable place.',
         points: const [
           'Rent due and received at a glance, per property',
-          'Contractor invoices and payouts tracked with an audit trail',
+          'Contractor invoices and payments tracked with an audit trail',
           'Rent-review reminders so you never leave money on the table',
         ],
         visual: Container(

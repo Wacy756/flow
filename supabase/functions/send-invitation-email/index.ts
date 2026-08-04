@@ -163,34 +163,72 @@ Deno.serve(async (req) => {
           </p>
         </div>`;
     } else if (payload.invite_type === 'contractor_invite' && payload.contractor_email) {
-      if (!isAdmin) return forbidden();
+      // Two senders, two stories:
+      //   * admin    — central vetting, contractor joins the open job pool
+      //   * landlord — their own trusted trade, works for that landlord only
+      if (callerRole !== 'landlord' && !isAdmin) return forbidden();
       to = payload.contractor_email;
-      subject = "You've been invited to join Abode as a contractor";
-      htmlBody = `
-        <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px 24px">
-          <h2 style="color:#111;font-size:22px;font-weight:700;margin-bottom:8px">
-            Join Abode as a contractor
-          </h2>
-          <p style="color:#555;font-size:15px;line-height:1.6;margin-bottom:24px">
-            You've been personally invited by the Abode team to register as a
-            contractor on our platform. We connect trusted tradespeople with
-            landlords and letting agents across the UK.
-          </p>
-          <a href="https://app.useabode.co.uk/auth?role=contractor&mode=signup"
-             style="display:inline-block;background:#1a1a1a;color:#fff;
-                    font-size:15px;font-weight:700;padding:14px 28px;
-                    border-radius:10px;text-decoration:none;margin-bottom:24px">
-            Set up your contractor account
-          </a>
-          <p style="color:#555;font-size:14px;line-height:1.6;margin-bottom:16px">
-            Sign up with this email address (<strong>${esc(to)}</strong>) to claim your invite.
-            Once registered, our team will review your credentials and you'll be
-            ready to start receiving jobs.
-          </p>
-          <p style="color:#999;font-size:12px">
-            If you didn't expect this, you can safely ignore this email.
-          </p>
-        </div>`;
+
+      if (isAdmin && callerRole !== 'landlord') {
+        subject = "You've been invited to join Abode as a contractor";
+        htmlBody = `
+          <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px 24px">
+            <h2 style="color:#111;font-size:22px;font-weight:700;margin-bottom:8px">
+              Join Abode as a contractor
+            </h2>
+            <p style="color:#555;font-size:15px;line-height:1.6;margin-bottom:24px">
+              You've been personally invited by the Abode team to register as a
+              contractor on our platform. We connect trusted tradespeople with
+              landlords and letting agents across the UK.
+            </p>
+            <a href="https://app.useabode.co.uk/auth?role=contractor&mode=signup"
+               style="display:inline-block;background:#1a1a1a;color:#fff;
+                      font-size:15px;font-weight:700;padding:14px 28px;
+                      border-radius:10px;text-decoration:none;margin-bottom:24px">
+              Set up your contractor account
+            </a>
+            <p style="color:#555;font-size:14px;line-height:1.6;margin-bottom:16px">
+              Sign up with this email address (<strong>${esc(to)}</strong>) to claim your invite.
+              Once registered, our team will review your credentials and you'll be
+              ready to start receiving jobs.
+            </p>
+            <p style="color:#999;font-size:12px">
+              If you didn't expect this, you can safely ignore this email.
+            </p>
+          </div>`;
+      } else {
+        const landlordName = payload.landlord_name ?? 'A landlord';
+        subject = `${landlordName} has invited you to Abode`;
+        htmlBody = `
+          <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px 24px">
+            <h2 style="color:#111;font-size:22px;font-weight:700;margin-bottom:8px">
+              ${esc(landlordName)} works with you on Abode
+            </h2>
+            <p style="color:#555;font-size:15px;line-height:1.6;margin-bottom:24px">
+              <strong>${esc(landlordName)}</strong> uses Abode to manage their rental
+              properties, and has added you as one of their contractors. You'll see
+              their maintenance jobs, submit your work, and get paid for it.
+            </p>
+            <a href="https://app.useabode.co.uk/auth?role=contractor&mode=signup"
+               style="display:inline-block;background:#1a1a1a;color:#fff;
+                      font-size:15px;font-weight:700;padding:14px 28px;
+                      border-radius:10px;text-decoration:none;margin-bottom:24px">
+              Set up your contractor account
+            </a>
+            <p style="color:#555;font-size:14px;line-height:1.6;margin-bottom:16px">
+              Sign up with this email address (<strong>${esc(to)}</strong>) and you'll be
+              connected to ${esc(landlordName)} automatically.
+            </p>
+            <p style="color:#555;font-size:13px;line-height:1.6;margin-bottom:16px">
+              Payment for completed work is arranged directly between you and the
+              landlord. Abode records what's been approved and what's been paid —
+              it does not handle the money.
+            </p>
+            <p style="color:#999;font-size:12px">
+              If you didn't expect this, you can safely ignore this email.
+            </p>
+          </div>`;
+      }
     } else {
       return new Response(JSON.stringify({ error: 'Missing required fields' }), {
         status: 400,

@@ -98,13 +98,15 @@ class _TosSheet extends StatelessWidget {
                 '4.4 Knowingly submitting false, misleading, or fabricated evidence of completed work constitutes grounds for immediate account suspension and may constitute fraud under the Fraud Act 2006.'),
 
               _section(p, '5. Platform Fee & Payment',
-                '5.1 Abode charges a platform fee of 4% of the agreed job value. This fee is deducted from your payout at the time of payment release.\n\n'
-                '5.2 Payment is released to you only after the Landlord has approved the completed work report. Abode does not hold client money and is not a payment institution.\n\n'
-                '5.3 In the event of a dispute, payment may be withheld until the dispute is resolved. Abode may facilitate dispute resolution but will not act as arbitrator.\n\n'
-                '5.4 You are solely responsible for declaring all income received through the Platform to HMRC and paying any applicable income tax, National Insurance, and VAT.'),
+                '5.1 Abode charges a platform fee of 4% of the agreed job value. This fee is reflected in the net amount shown against each Job.\n\n'
+                '5.2 Abode does not hold client money, is not a payment institution, and does not transfer funds. Payment is made to you directly by the Landlord, by whatever method you agree with them.\n\n'
+                '5.3 The Landlord approving a Job marks it "Approved for payment" — a record that the amount has been agreed, not that it has been sent. It is marked "Paid" only once the Landlord confirms they have paid you, together with the method and date. Abode records these statements; it does not verify that funds were received.\n\n'
+                '5.4 If you have not been paid, your claim is against the Landlord. Abode is not liable for a Landlord\'s failure to pay and does not guarantee payment.\n\n'
+                '5.5 In the event of a dispute, payment may be withheld until the dispute is resolved. Abode may facilitate dispute resolution but will not act as arbitrator.\n\n'
+                '5.6 You are solely responsible for declaring all income earned through work found on the Platform to HMRC and paying any applicable income tax, National Insurance, and VAT.'),
 
               _section(p, '6. Disputes',
-                '6.1 If a Landlord disputes your work, the Job will enter a "Disputed" state and your payout will be withheld.\n\n'
+                '6.1 If a Landlord disputes your work, the Job will enter a "Disputed" state and will not be approved for payment until it is resolved.\n\n'
                 '6.2 You will be notified of the dispute reason and given the opportunity to respond.\n\n'
                 '6.3 Abode may, at its sole discretion, facilitate communication between parties but will not adjudicate the dispute or make any findings of fact.\n\n'
                 '6.4 Persistent disputes or evidence of poor workmanship may result in suspension or permanent removal from the Platform.\n\n'

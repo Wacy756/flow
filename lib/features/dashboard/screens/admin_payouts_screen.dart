@@ -46,12 +46,12 @@ class AdminPayoutsScreen extends ConsumerWidget {
                         child: const Icon(Icons.receipt_long_outlined,
                           color: AP.muted, size: 30)),
                       const SizedBox(height: 16),
-                      const Text('No payouts yet',
+                      const Text('No approved payments yet',
                         style: TextStyle(
                           color: AP.text, fontSize: 20,
                           fontWeight: FontWeight.w800)),
                       const SizedBox(height: 6),
-                      const Text('Released payouts will appear here.',
+                      const Text('Payments approved by landlords will appear here.',
                         style: TextStyle(color: AP.sub, fontSize: 14)),
                     ]),
                 );

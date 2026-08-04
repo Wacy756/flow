@@ -1,9 +1,12 @@
 import 'package:flow_app/core/widgets/adaptive_sheet.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../models/incident.dart';
+import '../models/payment_state.dart';
+import '../providers/contractor_providers.dart';
 
 void showPayoutHistorySheet(
   BuildContext context, {
@@ -17,15 +20,15 @@ void showPayoutHistorySheet(
   );
 }
 
-class _PayoutHistorySheet extends StatefulWidget {
+class _PayoutHistorySheet extends ConsumerStatefulWidget {
   final List<Incident> jobs;
   const _PayoutHistorySheet({required this.jobs});
 
   @override
-  State<_PayoutHistorySheet> createState() => _PayoutHistorySheetState();
+  ConsumerState<_PayoutHistorySheet> createState() => _PayoutHistorySheetState();
 }
 
-class _PayoutHistorySheetState extends State<_PayoutHistorySheet> {
+class _PayoutHistorySheetState extends ConsumerState<_PayoutHistorySheet> {
   _Filter _filter = _Filter.all;
 
   @override
@@ -36,9 +39,17 @@ class _PayoutHistorySheetState extends State<_PayoutHistorySheet> {
     final allJobs = _sortedJobs();
     final filtered = _applyFilter(allJobs);
 
-    final totalPaid    = allJobs.where((j) => j.paymentStatus == 'payout_sent')
+    final settlements =
+        ref.watch(jobSettlementsProvider).valueOrNull
+            ?? const <String, JobSettlement>{};
+
+    // Money actually received vs money the landlord has approved but not yet
+    // sent. These are different numbers and must never be merged.
+    final totalPaid = allJobs
+        .where((j) => PaymentState.of(j).isPaid)
         .fold(0.0, (s, j) => s + (j.contractorPayout ?? 0));
-    final totalPending = allJobs.where((j) => j.paymentStatus != 'payout_sent')
+    final totalOutstanding = allJobs
+        .where((j) => PaymentState.of(j).isOutstanding)
         .fold(0.0, (s, j) => s + (j.contractorPayout ?? 0));
 
     return DraggableScrollableSheet(
@@ -52,14 +63,13 @@ class _PayoutHistorySheetState extends State<_PayoutHistorySheet> {
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         ),
         child: Column(children: [
-          // Handle
           const SizedBox(height: 12),
 
           // Header
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Row(children: [
-              Text('Payout History',
+              Text('Payments',
                 style: TextStyle(color: p.text, fontSize: 18, fontWeight: FontWeight.w700)),
               const Spacer(),
               GestureDetector(
@@ -75,19 +85,46 @@ class _PayoutHistorySheetState extends State<_PayoutHistorySheet> {
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Row(children: [
               _SummaryChip(
-                label: 'Released',
+                label: 'Paid to you',
                 amount: fmt.format(totalPaid),
                 color: p.green,
                 p: p,
               ),
               const SizedBox(width: 10),
               _SummaryChip(
-                label: 'Pending',
-                amount: fmt.format(totalPending),
-                color: const Color(0xFFF97316),
+                label: 'Approved, awaiting payment',
+                amount: fmt.format(totalOutstanding),
+                color: p.amber,
                 p: p,
               ),
             ]),
+          ),
+          const SizedBox(height: 10),
+
+          // The honest disclaimer. This is the whole point of the screen.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: p.card,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: p.border),
+              ),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(Icons.info_outline_rounded, size: 14, color: p.muted),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Landlords pay you directly. Abode records what has been '
+                    'approved and what the landlord has confirmed paying — it '
+                    'does not hold or transfer the money.',
+                    style: TextStyle(color: p.sub, fontSize: 11, height: 1.45),
+                  ),
+                ),
+              ]),
+            ),
           ),
           const SizedBox(height: 14),
 
@@ -98,11 +135,11 @@ class _PayoutHistorySheetState extends State<_PayoutHistorySheet> {
               _FilterTab(label: 'All', selected: _filter == _Filter.all,
                   p: p, onTap: () => setState(() => _filter = _Filter.all)),
               const SizedBox(width: 8),
-              _FilterTab(label: 'Released', selected: _filter == _Filter.released,
-                  p: p, onTap: () => setState(() => _filter = _Filter.released)),
+              _FilterTab(label: 'Paid', selected: _filter == _Filter.paid,
+                  p: p, onTap: () => setState(() => _filter = _Filter.paid)),
               const SizedBox(width: 8),
-              _FilterTab(label: 'Pending', selected: _filter == _Filter.pending,
-                  p: p, onTap: () => setState(() => _filter = _Filter.pending)),
+              _FilterTab(label: 'Approved', selected: _filter == _Filter.approved,
+                  p: p, onTap: () => setState(() => _filter = _Filter.approved)),
               const SizedBox(width: 8),
               _FilterTab(label: 'Disputed', selected: _filter == _Filter.disputed,
                   p: p, onTap: () => setState(() => _filter = _Filter.disputed)),
@@ -114,14 +151,19 @@ class _PayoutHistorySheetState extends State<_PayoutHistorySheet> {
           // List
           Expanded(
             child: filtered.isEmpty
-                ? Center(child: Text('No payouts in this category.',
+                ? Center(child: Text('Nothing in this category.',
                     style: TextStyle(color: p.muted)))
                 : ListView.separated(
                     controller: scrollCtrl,
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
                     itemCount: filtered.length,
                     separatorBuilder: (_, __) => Divider(color: p.border, height: 1),
-                    itemBuilder: (ctx, i) => _PayoutRow(job: filtered[i], p: p, fmt: fmt),
+                    itemBuilder: (ctx, i) => _PayoutRow(
+                      job: filtered[i],
+                      settlement: settlements[filtered[i].id],
+                      p: p,
+                      fmt: fmt,
+                    ),
                   ),
           ),
         ]),
@@ -131,55 +173,59 @@ class _PayoutHistorySheetState extends State<_PayoutHistorySheet> {
 
   List<Incident> _sortedJobs() {
     final list = List<Incident>.from(widget.jobs);
-    list.sort((a, b) {
-      // Paid first (most recent), then pending
-      final aDate = a.createdAt;
-      final bDate = b.createdAt;
-      return bDate.compareTo(aDate);
-    });
+    list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return list;
   }
 
   List<Incident> _applyFilter(List<Incident> jobs) {
     return switch (_filter) {
       _Filter.all      => jobs,
-      _Filter.released => jobs.where((j) => j.paymentStatus == 'payout_sent').toList(),
-      _Filter.pending  => jobs.where((j) =>
-          j.paymentStatus != 'payout_sent' && j.status != 'disputed').toList(),
-      _Filter.disputed => jobs.where((j) => j.status == 'disputed').toList(),
+      _Filter.paid     => jobs.where((j) => PaymentState.of(j).isPaid).toList(),
+      _Filter.approved => jobs.where((j) => PaymentState.of(j).isApproved).toList(),
+      _Filter.disputed => jobs
+          .where((j) => PaymentState.of(j) == PaymentState.withheld).toList(),
     };
   }
 }
 
-enum _Filter { all, released, pending, disputed }
+enum _Filter { all, paid, approved, disputed }
 
 // ─── Payout row ───────────────────────────────────────────────────────────────
 class _PayoutRow extends StatelessWidget {
   final Incident job;
+  final JobSettlement? settlement;
   final AbodePalette p;
   final NumberFormat fmt;
 
-  const _PayoutRow({required this.job, required this.p, required this.fmt});
+  const _PayoutRow({
+    required this.job,
+    required this.settlement,
+    required this.p,
+    required this.fmt,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final net    = job.contractorPayout ?? 0.0;
-    final gross  = job.quoteAmount ?? net;
-    final isPaid = job.paymentStatus == 'payout_sent';
-    final isDisputed = job.status == 'disputed';
+    final net   = job.contractorPayout ?? 0.0;
+    final gross = job.quoteAmount ?? net;
+    final state = PaymentState.of(job);
 
-    final statusColor = isDisputed ? p.red : isPaid ? p.green : const Color(0xFFF97316);
-    final statusLabel = isDisputed ? 'Withheld' : isPaid ? 'Released' : 'Pending';
-    final statusIcon  = isDisputed
-        ? Icons.gavel_outlined
-        : isPaid
-            ? Icons.check_circle_outline_rounded
-            : Icons.schedule_rounded;
+    final statusColor = switch (state) {
+      PaymentState.withheld           => p.red,
+      PaymentState.paid               => p.green,
+      PaymentState.approvedForPayment => p.amber,
+      PaymentState.awaitingApproval   => p.muted,
+    };
+    final statusIcon = switch (state) {
+      PaymentState.withheld           => Icons.gavel_outlined,
+      PaymentState.paid               => Icons.check_circle_outline_rounded,
+      PaymentState.approvedForPayment => Icons.schedule_rounded,
+      PaymentState.awaitingApproval   => Icons.hourglass_empty_rounded,
+    };
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 14),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        // Left: icon
         Container(
           width: 38, height: 38,
           decoration: BoxDecoration(
@@ -190,7 +236,6 @@ class _PayoutRow extends StatelessWidget {
         ),
         const SizedBox(width: 12),
 
-        // Middle: title + address + date
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(job.title,
@@ -210,23 +255,25 @@ class _PayoutRow extends StatelessWidget {
                   borderRadius: BorderRadius.circular(4),
                   border: Border.all(color: statusColor.withValues(alpha: 0.25)),
                 ),
-                child: Text(statusLabel,
+                child: Text(state.label,
                   style: TextStyle(
                     color: statusColor, fontSize: 10, fontWeight: FontWeight.w700)),
               ),
               const SizedBox(width: 6),
-              Text(_formatDate(job.createdAt),
-                style: TextStyle(color: p.muted, fontSize: 11)),
+              Flexible(
+                child: Text(_subLine(state),
+                  style: TextStyle(color: p.muted, fontSize: 11),
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
             ]),
           ]),
         ),
         const SizedBox(width: 12),
 
-        // Right: amounts
         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Text(fmt.format(net),
             style: TextStyle(
-              color: isPaid ? p.green : p.text,
+              color: state.isPaid ? p.green : p.text,
               fontSize: 14,
               fontWeight: FontWeight.w700,
             )),
@@ -238,11 +285,30 @@ class _PayoutRow extends StatelessWidget {
     );
   }
 
-  String _formatDate(DateTime dt) {
-    final now = DateTime.now();
-    final diff = now.difference(dt);
-    if (diff.inDays == 0) return 'Today';
-    if (diff.inDays == 1) return 'Yesterday';
+  /// Say how and when they were paid, not just that they were.
+  String _subLine(PaymentState state) {
+    if (state.isPaid) {
+      final when = settlement?.settledAt ?? job.paymentConfirmedAt;
+      final method = settlement?.methodLabel;
+      if (when != null && method != null) {
+        return '$method · ${DateFormat('d MMM yyyy').format(when)}';
+      }
+      if (when != null) return DateFormat('d MMM yyyy').format(when);
+      return 'Confirmed by landlord';
+    }
+    if (state.isApproved) {
+      final when = settlement?.approvedAt;
+      return when == null
+          ? 'Landlord pays you directly'
+          : 'Approved ${_relative(when)} · landlord pays you directly';
+    }
+    return _relative(job.createdAt);
+  }
+
+  String _relative(DateTime dt) {
+    final diff = DateTime.now().difference(dt);
+    if (diff.inDays == 0) return 'today';
+    if (diff.inDays == 1) return 'yesterday';
     if (diff.inDays < 7) return '${diff.inDays}d ago';
     return DateFormat('d MMM yyyy').format(dt);
   }
@@ -274,8 +340,9 @@ class _SummaryChip extends StatelessWidget {
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(label.toUpperCase(),
-            style: TextStyle(color: color.withValues(alpha: 0.7), fontSize: 10,
-                fontWeight: FontWeight.w700, letterSpacing: 0.6)),
+            style: TextStyle(color: color.withValues(alpha: 0.7), fontSize: 9,
+                fontWeight: FontWeight.w700, letterSpacing: 0.5),
+            maxLines: 2),
           const SizedBox(height: 3),
           Text(amount,
             style: TextStyle(color: color, fontSize: 16, fontWeight: FontWeight.w700)),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/adaptive_sheet.dart';
 import '../models/incident.dart';
+import '../models/payment_state.dart';
 
 class IncidentCard extends StatelessWidget {
   final Incident incident;
@@ -181,6 +182,12 @@ class IncidentCard extends StatelessWidget {
     if (role == 'landlord' && incident.status == 'quoted')                return 'Review quote';
     if (role == 'landlord' && incident.status == 'work_submitted')        return 'Review work';
     if (role == 'landlord' && incident.status == 'disputed')              return 'View dispute';
+    // Nobody has picked this up yet — hand it to one of my own contractors.
+    if (role == 'landlord' && incident.status == 'approved'
+        && incident.contractorId == null)                                 return 'Assign contractor';
+    // Approved for payment but not yet settled. Abode moves no money, so the
+    // landlord has to tell us when they have actually paid.
+    if (role == 'landlord' && PaymentState.of(incident).isOutstanding)     return 'Mark as paid';
     if (role == 'tenant'   && incident.status == 'quoted')                return 'Review quote';
     if (role == 'contractor' && incident.status == 'approved')            return 'Accept job';
     if (role == 'contractor' && incident.status == 'disputed')            return 'View dispute';
@@ -196,6 +203,9 @@ class IncidentCard extends StatelessWidget {
     if (role == 'landlord' && incident.status == 'quoted')                return 'review_quote';
     if (role == 'landlord' && incident.status == 'work_submitted')        return 'review_work';
     if (role == 'landlord' && incident.status == 'disputed')              return 'view_dispute';
+    if (role == 'landlord' && incident.status == 'approved'
+        && incident.contractorId == null)                                 return 'assign_contractor';
+    if (role == 'landlord' && PaymentState.of(incident).isOutstanding)     return 'mark_paid';
     if (role == 'tenant'   && incident.status == 'quoted')                return 'review_quote';
     if (role == 'contractor' && incident.status == 'approved')            return 'accept_job';
     if (role == 'contractor' && incident.status == 'disputed')            return 'view_dispute';

@@ -13,8 +13,13 @@ class Incident {
   final double? platformFee;
   /// What the contractor actually receives (quoteAmount - platformFee)
   final double? contractorPayout;
-  /// 'unpaid' | 'landlord_paid' | 'payout_sent'
+  /// 'unpaid' = not yet settled | 'payout_sent' = the landlord has confirmed
+  /// they paid the contractor off-platform. Abode moves no money itself.
   final String paymentStatus;
+  /// 'pending' | 'held' = awaiting landlord approval;
+  /// 'released' = APPROVED FOR PAYMENT (nothing has been transferred);
+  /// 'withheld' = disputed.
+  final String payoutStatus;
   final DateTime? quoteAcceptedAt;
   final DateTime? paymentConfirmedAt;
   final bool isTenantCompleted;
@@ -78,6 +83,7 @@ class Incident {
     this.platformFee,
     this.contractorPayout,
     this.paymentStatus = 'unpaid',
+    this.payoutStatus = 'pending',
     this.quoteAcceptedAt,
     this.paymentConfirmedAt,
     this.isTenantCompleted = false,
@@ -165,6 +171,7 @@ class Incident {
       platformFee:        (json['platform_fee']       as num?)?.toDouble(),
       contractorPayout:   (json['contractor_payout']  as num?)?.toDouble(),
       paymentStatus:      json['payment_status']      as String? ?? 'unpaid',
+      payoutStatus:       json['payout_status']       as String? ?? 'pending',
       quoteAcceptedAt:    json['quote_accepted_at'] == null ? null
           : DateTime.tryParse(json['quote_accepted_at'] as String),
       paymentConfirmedAt: json['payment_confirmed_at'] == null ? null

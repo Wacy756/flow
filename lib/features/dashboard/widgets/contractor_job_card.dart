@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../models/incident.dart';
+import '../models/payment_state.dart';
 import '../providers/dashboard_providers.dart';
 import 'contractor_job_detail_sheet.dart';
 import 'contractor_visit_request_sheet.dart';
@@ -198,7 +199,9 @@ class _PayoutRow extends StatelessWidget {
           style: TextStyle(color: p.sub, fontSize: 11),
         ),
         const Spacer(),
-        if (job.paymentStatus == 'payout_sent')
+        // Only two states earn a badge here: money actually received, and
+        // money the landlord has approved but not yet sent. Never conflate them.
+        if (PaymentState.of(job).isPaid)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
@@ -208,6 +211,17 @@ class _PayoutRow extends StatelessWidget {
             child: Text('PAID',
                 style: TextStyle(
                     color: p.green, fontSize: 10, fontWeight: FontWeight.w700)),
+          )
+        else if (PaymentState.of(job).isApproved)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: p.amber.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Text('APPROVED',
+                style: TextStyle(
+                    color: p.amber, fontSize: 10, fontWeight: FontWeight.w700)),
           ),
       ]),
     );

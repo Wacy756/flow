@@ -340,7 +340,7 @@ class _DisputeDetailSheetState extends ConsumerState<_DisputeDetailSheet> {
                             fontWeight: FontWeight.w700)),
                       Text(
                         incident.disputeResolution == 'favour_contractor'
-                            ? 'Payment released to contractor'
+                            ? 'Payment approved — the landlord pays the contractor directly'
                             : 'Payment withheld',
                         style: TextStyle(
                           color: p.green.withValues(alpha: 0.8), fontSize: 12)),

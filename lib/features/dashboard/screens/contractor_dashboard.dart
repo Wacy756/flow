@@ -1,3 +1,4 @@
+import 'package:flow_app/core/widgets/abode_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +13,8 @@ import '../../../core/widgets/segmented_control.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../models/contractor_profile.dart';
 import '../models/incident.dart';
+import '../models/payment_state.dart';
+import '../providers/contractor_link_providers.dart';
 import '../providers/contractor_providers.dart';
 import '../providers/dashboard_providers.dart';
 import '../../../core/constants/cert_requirements.dart';
@@ -331,11 +334,15 @@ class _OverviewContent extends ConsumerWidget {
 
     final now = DateTime.now();
     final doneJobs = jobs.where((j) => j.status == 'completed');
-    final totalEarnings = doneJobs.fold(
+    // Earnings means money the landlord has confirmed paying. A completed job
+    // the landlord has only approved is not earnings yet — it is owed.
+    final paidJobs = doneJobs.where((j) => PaymentState.of(j).isPaid);
+    final totalEarnings = paidJobs.fold(
         0.0, (s, j) => s + (j.contractorPayout ?? j.quoteAmount ?? 0));
-    final monthEarnings = doneJobs
-        .where((j) => j.createdAt.year == now.year && j.createdAt.month == now.month)
-        .fold(0.0, (s, j) => s + (j.contractorPayout ?? j.quoteAmount ?? 0));
+    final monthEarnings = paidJobs.where((j) {
+      final when = j.paymentConfirmedAt ?? j.createdAt;
+      return when.year == now.year && when.month == now.month;
+    }).fold(0.0, (s, j) => s + (j.contractorPayout ?? j.quoteAmount ?? 0));
 
     final nextVisit = jobs
         .where((j) => j.status == 'visit_confirmed' && j.confirmedVisitSlot != null)
@@ -405,6 +412,7 @@ class _OverviewContent extends ConsumerWidget {
           const SizedBox(height: 12),
         ],
         if (cp != null && cp.workTypes.isNotEmpty) _CertRequirementsBanner(cp: cp),
+        const _LandlordInvitesCard(),
         _EarningsHeroCard(
           totalEarnings: totalEarnings,
           monthEarnings: monthEarnings,
@@ -1880,6 +1888,104 @@ class _NextVisitCard extends StatelessWidget {
   }
 }
 
+// ─── Landlord invitations ─────────────────────────────────────────────────────
+// A landlord adding you to their list needs your agreement. Until you accept,
+// you do not see their jobs.
+class _LandlordInvitesCard extends ConsumerWidget {
+  const _LandlordInvitesCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = AbodePalette.of(context);
+    final pending = ref.watch(pendingLandlordInvitesProvider);
+    if (pending.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        children: pending.map((link) => Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
+          decoration: BoxDecoration(
+            color: p.card,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: p.amber.withValues(alpha: 0.35)),
+            boxShadow: p.cardShadow,
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(Icons.person_add_alt_1_outlined, size: 16, color: p.amber),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text('${link.displayName} wants to add you',
+                  style: TextStyle(color: p.text, fontSize: 14,
+                      fontWeight: FontWeight.w700),
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            ]),
+            const SizedBox(height: 6),
+            Text(
+              'Accept and you\'ll see their maintenance jobs and can be assigned '
+              'work directly.',
+              style: TextStyle(color: p.sub, fontSize: 12.5, height: 1.45)),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => _respond(context, ref, link, true),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(
+                      color: p.green, borderRadius: BorderRadius.circular(10)),
+                    child: const Center(
+                      child: Text('Accept',
+                        style: TextStyle(color: Colors.white, fontSize: 13,
+                            fontWeight: FontWeight.w700)),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => _respond(context, ref, link, false),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: p.border)),
+                    child: Center(
+                      child: Text('Decline',
+                        style: TextStyle(color: p.sub, fontSize: 13,
+                            fontWeight: FontWeight.w600)),
+                    ),
+                  ),
+                ),
+              ),
+            ]),
+          ]),
+        )).toList(),
+      ),
+    );
+  }
+
+  Future<void> _respond(
+      BuildContext context, WidgetRef ref, LandlordLink link, bool accept) async {
+    final ok = await ref
+        .read(respondToLandlordInviteProvider.notifier)
+        .respond(linkId: link.linkId, accept: accept);
+    if (!context.mounted) return;
+    showAbodeToast(
+      context,
+      ok
+          ? (accept
+              ? 'You\'re now working with ${link.displayName}'
+              : 'Invitation declined')
+          : 'Could not respond — try again',
+      isError: !ok);
+  }
+}
+
 // ─── Revolut-style dark earnings hero card ────────────────────────────────────
 class _EarningsHeroCard extends StatelessWidget {
   final double totalEarnings;
@@ -1902,9 +2008,10 @@ class _EarningsHeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p   = AbodePalette.of(context);
     final fmt = NumberFormat.currency(symbol: '£', decimalDigits: 0);
-    final pendingJobs = doneJobs.where((j) =>
-        j.paymentStatus != 'payout_sent' && (j.contractorPayout ?? 0) > 0).toList();
-    final pendingTotal = pendingJobs.fold(0.0, (s, j) => s + (j.contractorPayout ?? 0));
+    // Approved by the landlord but not yet paid — what they owe you.
+    final owedJobs = doneJobs.where((j) =>
+        PaymentState.of(j).isOutstanding && (j.contractorPayout ?? 0) > 0).toList();
+    final owedTotal = owedJobs.fold(0.0, (s, j) => s + (j.contractorPayout ?? 0));
 
     return Container(
       padding: const EdgeInsets.all(22),
@@ -1967,8 +2074,8 @@ class _EarningsHeroCard extends StatelessWidget {
         ]),
         const SizedBox(height: 14),
 
-        // Big earnings number
-        const Text('TOTAL EARNED',
+        // Big earnings number — money actually received, nothing else.
+        const Text('PAID TO YOU',
           style: TextStyle(color: Color(0xFF4A4A52), fontSize: 11, fontWeight: FontWeight.w600, letterSpacing: 1.1)),
         const SizedBox(height: 3),
         Text(
@@ -1983,8 +2090,8 @@ class _EarningsHeroCard extends StatelessWidget {
         Text('$completed jobs completed',
           style: const TextStyle(color: Color(0xFF4A4A52), fontSize: 13)),
 
-        // This month + pending
-        if (monthEarnings > 0 || pendingTotal > 0) ...[
+        // This month + what is still owed
+        if (monthEarnings > 0 || owedTotal > 0) ...[
           const SizedBox(height: 14),
           Row(children: [
             if (monthEarnings > 0)
@@ -2000,8 +2107,8 @@ class _EarningsHeroCard extends StatelessWidget {
                   style: TextStyle(color: p.green, fontSize: 11, fontWeight: FontWeight.w700),
                 ),
               ),
-            if (monthEarnings > 0 && pendingTotal > 0) const SizedBox(width: 8),
-            if (pendingTotal > 0)
+            if (monthEarnings > 0 && owedTotal > 0) const SizedBox(width: 8),
+            if (owedTotal > 0)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
@@ -2012,7 +2119,7 @@ class _EarningsHeroCard extends StatelessWidget {
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Icon(Icons.schedule_rounded, size: 11, color: p.amber),
                   const SizedBox(width: 4),
-                  Text('${fmt.format(pendingTotal)} pending',
+                  Text('${fmt.format(owedTotal)} approved, awaiting payment',
                     style: TextStyle(color: p.amber, fontSize: 11, fontWeight: FontWeight.w600)),
                 ]),
               ),
@@ -2040,7 +2147,7 @@ class _EarningsHeroCard extends StatelessWidget {
         GestureDetector(
           onTap: onViewHistory,
           child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-            Text('View payout history',
+            Text('View payments',
               style: const TextStyle(
                 color: Color(0xFF666670), fontSize: 12, fontWeight: FontWeight.w500)),
             const SizedBox(width: 4),

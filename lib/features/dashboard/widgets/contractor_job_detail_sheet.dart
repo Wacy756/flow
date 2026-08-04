@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../models/incident.dart';
+import '../models/payment_state.dart';
 import '../providers/dashboard_providers.dart';
 import 'contractor_visit_request_sheet.dart';
 import 'incident_comments_sheet.dart';
@@ -294,9 +295,11 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
     final gross  = widget.job.quoteAmount ?? 0;
     final fee    = widget.job.platformFee ?? (gross * 0.04);
     final net    = widget.job.contractorPayout ?? (gross - fee);
-    final status = widget.job.paymentStatus; // unpaid | landlord_paid | payout_sent
+    final state  = PaymentState.of(widget.job);
 
-    // ── Payment journey steps ────────────────────────────────────────────────
+    // ── Payment journey ──────────────────────────────────────────────────────
+    // Abode does not pay contractors. The landlord does, off-platform. The
+    // steps describe what has actually happened, not a transfer we never make.
     final steps = [
       (
         label: 'Quote accepted',
@@ -304,20 +307,27 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
         icon: Icons.check_circle_outline,
       ),
       (
-        label: 'Awaiting landlord payment',
-        done: status == 'landlord_paid' || status == 'payout_sent',
-        icon: Icons.account_balance_outlined,
+        label: 'Landlord approves the amount',
+        done: state.isApproved || state.isPaid,
+        icon: Icons.fact_check_outlined,
       ),
       (
-        label: 'Payout sent to you',
-        done: status == 'payout_sent',
-        icon: Icons.payments_outlined,
+        label: 'Landlord pays you directly',
+        done: state.isPaid,
+        icon: Icons.account_balance_outlined,
       ),
     ];
 
-    final borderColor = status == 'payout_sent'
+    final stateColor = switch (state) {
+      PaymentState.withheld           => p.red,
+      PaymentState.paid               => p.green,
+      PaymentState.approvedForPayment => p.amber,
+      PaymentState.awaitingApproval   => p.muted,
+    };
+
+    final borderColor = state.isPaid
         ? p.green.withValues(alpha: 0.35)
-        : status == 'landlord_paid'
+        : state.isApproved
             ? p.amber.withValues(alpha: 0.35)
             : p.border;
 
@@ -350,21 +360,13 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                color: status == 'payout_sent'
-                    ? p.green.withValues(alpha: 0.12)
-                    : status == 'landlord_paid'
-                        ? p.amber.withValues(alpha: 0.12)
-                        : p.muted.withValues(alpha: 0.12),
+                color: stateColor.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
-                status == 'payout_sent' ? 'PAID'
-                    : status == 'landlord_paid' ? 'PROCESSING'
-                    : 'PENDING',
+                state.badge,
                 style: TextStyle(
-                  color: status == 'payout_sent' ? p.green
-                      : status == 'landlord_paid' ? p.amber
-                      : p.muted,
+                  color: stateColor,
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.5,
@@ -445,6 +447,27 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
               ],
             );
           }),
+
+          // ── What this state actually means ─────────────────────────────────
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+            decoration: BoxDecoration(
+              color: p.bg,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: p.border),
+            ),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(Icons.info_outline_rounded, size: 13, color: p.muted),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  state.explanation,
+                  style: TextStyle(color: p.sub, fontSize: 11, height: 1.45),
+                ),
+              ),
+            ]),
+          ),
         ],
       ),
     );

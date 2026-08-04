@@ -1,3 +1,24 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// APPROVE A CONTRACTOR PAYMENT.
+//
+// THIS FUNCTION MOVES NO MONEY. There is no automated payment rail for
+// contractor payouts in Abode — no Stripe Connect, no bank transfers, no
+// wallet. All this does is record that the landlord has approved the amount
+// and tell the contractor so.
+//
+// Settlement happens off-platform, directly between landlord and contractor
+// (bank transfer, cash, invoice). The landlord then records it via the
+// mark_payout_settled() RPC, which is what sets payment_status='payout_sent'
+// and gives the contractor a method and a date.
+//
+// Because of that, nothing here may say "released", "sent" or "paid" to a
+// contractor. The honest word is APPROVED.
+//
+// Stripe Connect is the intended future path. When it lands, this function
+// becomes the place that actually initiates the transfer — and only then may
+// payment_status be set from here.
+// ─────────────────────────────────────────────────────────────────────────────
+
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const corsHeaders = {
@@ -12,7 +33,7 @@ Deno.serve(async (req) => {
 
   // ── Auth check ───────────────────────────────────────────────────────────────
   // Verify the caller is an authenticated user. Then verify they are the
-  // landlord of the job or a platform admin before releasing any payout.
+  // landlord of the job or a platform admin before approving any payment.
   const authHeader = req.headers.get('Authorization');
   if (!authHeader) {
     return new Response(JSON.stringify({ error: 'Missing Authorization header' }), {
@@ -96,47 +117,53 @@ Deno.serve(async (req) => {
     }
 
     if (job.payout_status === 'released') {
-      return new Response(JSON.stringify({ message: 'Payout already released' }), {
+      return new Response(JSON.stringify({ message: 'Payment already approved' }), {
         status: 200,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
 
     if (job.payout_status === 'withheld') {
-      return new Response(JSON.stringify({ error: 'Payout is withheld due to dispute' }), {
+      return new Response(JSON.stringify({ error: 'Payment is withheld due to dispute' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
 
-    // Release the payout
+    // Approve the amount for payment.
+    //
+    // payment_status is deliberately NOT touched here. It means "the landlord
+    // has confirmed they actually paid the contractor" and only
+    // mark_payout_settled() may set it. Setting it here is what used to tell
+    // contractors they had been paid when no money had moved.
     const { error: updateErr } = await supabase
       .from('incidents')
-      .update({
-        payout_status: 'released',
-        payment_status: 'payout_sent',
-      })
+      .update({ payout_status: 'released' })
       .eq('id', job_id);
 
     if (updateErr) throw updateErr;
 
-    // Log the release
+    // Log the approval. settled_at stays null until the landlord records how
+    // they actually paid.
     await supabase.from('payout_releases').insert({
       job_id,
       amount: job.contractor_payout,
       released_by: user.id,
-      notes: 'Released after landlord approval',
+      notes: 'Approved for payment after landlord approval of the work',
     });
 
-    // Notify the contractor
+    // Notify the contractor — approval, not payment.
     if (job.contractor_id) {
       await supabase.from('notifications').insert({
         user_id: job.contractor_id,
-        type: 'payout_released',
-        title: 'Payment released',
+        type: 'payout_approved',
+        title: 'Payment approved',
         body: job.contractor_payout
-          ? `£${Number(job.contractor_payout).toFixed(0)} has been released to your account.`
-          : 'Your payment has been released.',
+          ? `The landlord has approved £${Number(job.contractor_payout).toFixed(0)} for payment. `
+            + 'They pay you directly — Abode does not hold or transfer the money. '
+            + "You'll see it marked as paid here once they confirm they've sent it."
+          : 'The landlord has approved your payment. They pay you directly — '
+            + 'Abode does not hold or transfer the money.',
         data: { incident_id: job_id },
       });
     }
@@ -147,7 +174,7 @@ Deno.serve(async (req) => {
     );
   } catch (err) {
     console.error('release-payout error:', err);
-    return new Response(JSON.stringify({ error: 'Failed to release payout' }), {
+    return new Response(JSON.stringify({ error: 'Failed to approve payment' }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
