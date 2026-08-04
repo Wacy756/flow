@@ -1663,6 +1663,15 @@ class _HomeCard extends ConsumerWidget {
             text: '$openRepairs open repair${openRepairs == 1 ? "" : "s"}',
             onTap: onGoToMaintenance,
           ),
+          // Rent history existed but only behind the Pay button, which reads
+          // as "give money", not "see what I've paid" — so nobody found it.
+          if (rent != null)
+            _MetaFact(
+              icon: Icons.receipt_long_outlined, p: p,
+              text: 'Rent history',
+              onTap: () => showTenantRentSheet(
+                  context, tenancy: t, dueDate: nextDue),
+            ),
         ]),
       ]),
     );

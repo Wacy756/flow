@@ -223,4 +223,45 @@ class Incident {
   String get displayStatus => status.replaceAll('_', ' ');
 
   bool get isActive => status != 'completed';
+
+  // ── Response clock ─────────────────────────────────────────────────────────
+  // The Awaab's Law deadlines were stored but never shown to the tenant, who
+  // only saw a bare age like "56d ago" in red with no explanation. These
+  // getters expose the next live deadline so any surface can render it.
+
+  /// The next deadline that still applies, earliest first, or null if none.
+  ({DateTime at, String label})? get nextDeadline {
+    if (!isActive) return null;
+    final candidates = <({DateTime at, String label})>[
+      if (isEmergency && emergencyDeadline != null)
+        (at: emergencyDeadline!, label: 'Emergency response due'),
+      if (investigationDeadline != null)
+        (at: investigationDeadline!, label: 'Investigation due'),
+      if (repairStartDeadline != null)
+        (at: repairStartDeadline!, label: 'Repair work due to start'),
+    ]..sort((a, b) => a.at.compareTo(b.at));
+    return candidates.isEmpty ? null : candidates.first;
+  }
+
+  /// Whole days until [nextDeadline]; negative once it has passed.
+  int? get daysToDeadline {
+    final d = nextDeadline;
+    if (d == null) return null;
+    final now = DateTime.now();
+    return DateTime(d.at.year, d.at.month, d.at.day)
+        .difference(DateTime(now.year, now.month, now.day))
+        .inDays;
+  }
+
+  bool get isDeadlineBreached {
+    final days = daysToDeadline;
+    return awaabsEscalated || (days != null && days < 0);
+  }
+
+  /// Days since the tenant reported it, regardless of Awaab's Law status.
+  int get ageInDays => DateTime.now().difference(createdAt).inDays;
+
+  /// A non-Awaab repair that has been sitting open a long time. Used to give
+  /// the tenant an escalation route rather than an unexplained red age label.
+  bool get isStalled => isActive && !isAwaabsLaw && ageInDays >= 28;
 }
