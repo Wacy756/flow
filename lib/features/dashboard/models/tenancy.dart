@@ -497,6 +497,17 @@ class Tenancy {
         referencingStatus: referencingStatus ?? this.referencingStatus,
       );
 
+  /// Single source of truth for deposit protection.
+  ///
+  /// A scheme name alone is NOT protection — a deposit is only protected once
+  /// it is registered and has a reference. The dispute helper previously showed
+  /// a green "Protected" badge off `depositScheme` alone while the dashboard
+  /// and alerts (correctly) said "not protected" from `depositRef`, so the app
+  /// contradicted itself about a legally significant fact. Read this getter
+  /// everywhere rather than re-deriving it.
+  bool get depositProtected =>
+      depositRef != null && depositRef!.trim().isNotEmpty;
+
   String get shortAddress => '$addressLine1, $postcode';
 
   /// Compact single-line address for display in lists/messages

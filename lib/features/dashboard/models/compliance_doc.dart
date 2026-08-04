@@ -34,5 +34,5 @@ const List<String> kComplianceDocTypes = [
   'How to Rent Guide',
   'EPC (Energy Performance Certificate)',
   'Gas Safety',
-  'ECIR (Electrical Installation Condition Report)',
+  'EICR (Electrical Installation Condition Report)',
 ];

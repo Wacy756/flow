@@ -72,7 +72,7 @@ class _TenantDashboardState extends ConsumerState<TenantDashboard> {
             _TTab.overview    => 'Overview',
             _TTab.home        => 'My Home',
             _TTab.maintenance => 'Maintenance',
-            _TTab.documents   => 'Documents',
+            _TTab.documents   => 'Documents & Rights',
             _TTab.messages    => 'Messages',
           },
           iconOf:      (t) => switch (t) {
@@ -1240,14 +1240,10 @@ class _HomeContent extends ConsumerWidget {
                   if (active.isNotEmpty) ...[
                     if (pending.isNotEmpty) _HomeSection(label: 'Your Home'),
                     ...active.map((t) => _ActiveTenancySection(tenancy: t)),
-                    // Generic guidance, once for the tab — not once per home.
-                    _TenantResources(
-                      showDepositHelper:
-                          active.any((t) => (t.depositAmount ?? 0) > 0),
-                      depositTenancy: active
-                          .where((t) => (t.depositAmount ?? 0) > 0)
-                          .firstOrNull,
-                    ),
+                    // Know Your Rights / Deposit Dispute Helper now live on the
+                    // Documents & Rights tab, alongside the How to Rent guide —
+                    // they were the most valuable things here and were buried
+                    // at the very bottom of this page under "Resources".
                   ],
                 ],
               );
@@ -2665,11 +2661,13 @@ class _DocumentsContent extends ConsumerWidget {
       color: _accent,
       onRefresh: () async => ref.invalidate(tenantTenanciesProvider),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _sectionHeader(context, 'My Documents'),
+        _sectionHeader(context, 'Documents & Rights'),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
           child: Text(
-            'Compliance and tenancy documents shared by your landlord. Tap any document to view or download.',
+            'Your tenancy paperwork, the official How to Rent guide, and plain-English '
+            'guidance on your rights. Tap anything to open it — including documents '
+            'your landlord has not provided yet.',
             style: TextStyle(color: p.muted, fontSize: 12, height: 1.4),
           ),
         ),
@@ -2690,9 +2688,23 @@ class _DocumentsContent extends ConsumerWidget {
               }
               return ListView.separated(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 32),
-                itemCount: active.length,
+                // +1 for the rights section appended after the properties.
+                itemCount: active.length + 1,
                 separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (_, i) => Container(
+                itemBuilder: (_, i) {
+                  if (i == active.length) {
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: _TenantResources(
+                        showDepositHelper:
+                            active.any((t) => (t.depositAmount ?? 0) > 0),
+                        depositTenancy: active
+                            .where((t) => (t.depositAmount ?? 0) > 0)
+                            .firstOrNull,
+                      ),
+                    );
+                  }
+                  return Container(
                   decoration: BoxDecoration(
                     color: p.card,
                     borderRadius: BorderRadius.circular(14),
@@ -2737,7 +2749,8 @@ class _DocumentsContent extends ConsumerWidget {
                           canUpload: false),
                     ),
                   ]),
-                ),
+                );
+                },
               );
             },
           ),

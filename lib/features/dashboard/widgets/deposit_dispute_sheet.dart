@@ -127,10 +127,13 @@ class _DepositDisputeSheetState extends State<_DepositDisputeSheet> {
 
   // ─── Overview ───────────────────────────────────────────────────────────────
   Widget _buildOverview() {
-    final fmt = NumberFormat.currency(symbol: '£', decimalDigits: 0);
-    final deposit = widget.tenancy.depositAmount;
-    final scheme  = widget.tenancy.depositScheme;
-    final ref     = widget.tenancy.depositRef;
+    // Pence, not rounded pounds — this screen is used to build a case about an
+    // exact sum, and £2,307.69 rendering as "£2,308" undermines it.
+    final fmt = NumberFormat.currency(symbol: '£', decimalDigits: 2);
+    final deposit   = widget.tenancy.depositAmount;
+    final scheme    = widget.tenancy.depositScheme;
+    final ref       = widget.tenancy.depositRef;
+    final protected = widget.tenancy.depositProtected;
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       // Deposit summary card
@@ -144,15 +147,51 @@ class _DepositDisputeSheetState extends State<_DepositDisputeSheet> {
               Text(deposit != null ? fmt.format(deposit) : 'Unknown',
                 style: TextStyle(color: p.text, fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.5)),
             ])),
-            if (scheme != null) Container(
+            Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(color: _green.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(10)),
+              decoration: BoxDecoration(
+                color: (protected ? _green : _amber).withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10)),
               child: Column(children: [
-                const Icon(Icons.verified_outlined, color: _green, size: 16),
+                Icon(protected ? Icons.verified_outlined : Icons.error_outline,
+                    color: protected ? _green : _amber, size: 16),
                 const SizedBox(height: 2),
-                const Text('Protected', style: TextStyle(color: _green, fontSize: 10, fontWeight: FontWeight.w700)),
+                Text(protected ? 'Protected' : 'Not protected',
+                    style: TextStyle(
+                        color: protected ? _green : _amber,
+                        fontSize: 10, fontWeight: FontWeight.w700)),
               ])),
           ]),
+
+          // An unprotected deposit is the single most valuable thing a tenant
+          // can know here, so say what it means rather than just flagging it.
+          if (!protected) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: _amber.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: _amber.withValues(alpha: 0.25)),
+              ),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(Icons.gavel_outlined, size: 15, color: _amber),
+                const SizedBox(width: 10),
+                Expanded(child: Text(
+                  scheme != null
+                      ? 'Your landlord has recorded $scheme as the intended scheme, '
+                        'but no registration reference has been provided — so this '
+                        'deposit is not yet evidenced as protected. Ask them for the '
+                        'scheme reference and the Prescribed Information.'
+                      : 'No deposit protection has been recorded. Deposits for assured '
+                        'shorthold tenancies must be placed in a government-approved '
+                        'scheme, and you should receive the Prescribed Information.',
+                  style: TextStyle(color: p.sub, fontSize: 12.5, height: 1.45),
+                )),
+              ]),
+            ),
+          ],
+
           if (scheme != null || ref != null) ...[
             const SizedBox(height: 12),
             Divider(color: p.border, height: 1),
@@ -176,11 +215,26 @@ class _DepositDisputeSheetState extends State<_DepositDisputeSheet> {
       // When to dispute
       Text('When can I dispute?', style: TextStyle(color: p.text, fontSize: 15, fontWeight: FontWeight.w700)),
       const SizedBox(height: 10),
+      // Abode knows the end date, so use it rather than saying "your tenancy
+      // end date" at a tenant who then has to go and look it up.
       _InfoCard(
         icon: Icons.info_outline,
         color: _blue,
-        text: 'You have 3 months from your tenancy end date to raise a dispute with the deposit scheme. '
-              'Once you raise it, an independent adjudicator will review both sides.'),
+        text: () {
+          final end = widget.tenancy.endDate;
+          if (end == null) {
+            return 'You generally have 3 months from your tenancy end date to raise a '
+                   'dispute with the deposit scheme. Once you raise it, an independent '
+                   'adjudicator will review both sides.';
+          }
+          const m = ['Jan','Feb','Mar','Apr','May','Jun',
+                     'Jul','Aug','Sep','Oct','Nov','Dec'];
+          final d = DateTime(end.year, end.month + 3, end.day);
+          return 'Your tenancy ends ${end.day} ${m[end.month - 1]} ${end.year}, so you '
+                 'generally have until about ${d.day} ${m[d.month - 1]} ${d.year} to raise '
+                 'a dispute with the scheme. Once you raise it, an independent adjudicator '
+                 'reviews both sides. Confirm exact deadlines with your scheme.';
+        }()),
       const SizedBox(height: 10),
       _InfoCard(
         icon: Icons.gavel_outlined,

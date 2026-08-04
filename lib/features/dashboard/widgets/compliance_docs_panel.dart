@@ -2,17 +2,27 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/dialogs.dart';
+import '../../../core/widgets/adaptive_sheet.dart';
 import '../models/compliance_doc.dart';
 import '../providers/dashboard_providers.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flow_app/core/widgets/abode_toast.dart';
 
 // ─── Doc type metadata ────────────────────────────────────────────────────────
+
+/// Official source Abode can serve directly, for documents that are public
+/// government publications rather than something a landlord uploads.
+class _OfficialSource {
+  final String url;
+  final String note;
+  const _OfficialSource({required this.url, required this.note});
+}
 
 class _DocMeta {
   final String label;
@@ -21,12 +31,22 @@ class _DocMeta {
   final Color color;
   final String section;
 
+  /// Set when the document is a public publication Abode can provide itself,
+  /// so it never sits at "Pending" waiting on a landlord upload.
+  final _OfficialSource? official;
+
+  /// Plain-English explanation shown when the document has not been provided —
+  /// what it is and whether the landlord is obliged to give it to you.
+  final String? whyItMatters;
+
   const _DocMeta({
     required this.label,
     this.subtitle,
     required this.icon,
     required this.color,
     required this.section,
+    this.official,
+    this.whyItMatters,
   });
 }
 
@@ -37,13 +57,28 @@ const _kDocMeta = <String, _DocMeta>{
     icon: Icons.handshake_outlined,
     color: Color(0xFF14B8A6),
     section: 'Tenancy Documents',
+    whyItMatters:
+        'Your signed contract. It sets the rent, the length of the tenancy and '
+        'what each side is responsible for. You should have a copy of whatever '
+        'you signed — ask your landlord or agent to share it here.',
   ),
   'How to Rent Guide': _DocMeta(
     label: 'How to Rent Guide',
-    subtitle: 'Government guide — legally required',
+    subtitle: 'Government guide — provided by Abode',
     icon: Icons.menu_book_outlined,
     color: Color(0xFF3B82F6),
     section: 'Tenancy Documents',
+    // A free government publication, identical for every tenancy in England.
+    // No landlord should be uploading a PDF of it, and it should never sit at
+    // "Pending" — so Abode serves it directly.
+    official: _OfficialSource(
+      url: 'https://www.gov.uk/government/publications/how-to-rent',
+      note:
+          'This is the official government guide, published on gov.uk. Landlords '
+          'in England must give tenants the version that was current when the '
+          'tenancy started (or was renewed) — earlier versions are listed on the '
+          'same page. Abode links to the official source so you always have it.',
+    ),
   ),
   'EPC (Energy Performance Certificate)': _DocMeta(
     label: 'Energy Performance Certificate',
@@ -51,6 +86,9 @@ const _kDocMeta = <String, _DocMeta>{
     icon: Icons.bolt_outlined,
     color: Color(0xFFF59E0B),
     section: 'Safety Certificates',
+    whyItMatters:
+        'Shows how energy efficient the property is, rated A to G. Landlords '
+        'must provide one to tenants, and it affects your running costs.',
   ),
   'Gas Safety': _DocMeta(
     label: 'Gas Safety Certificate',
@@ -58,13 +96,21 @@ const _kDocMeta = <String, _DocMeta>{
     icon: Icons.local_fire_department_outlined,
     color: Color(0xFFEF4444),
     section: 'Safety Certificates',
+    whyItMatters:
+        'If the property has gas appliances, they must be checked every 12 '
+        'months by a Gas Safe registered engineer, and you should be given a '
+        'copy of the record. This one is about your safety — chase it.',
   ),
-  'ECIR (Electrical Installation Condition Report)': _DocMeta(
+  'EICR (Electrical Installation Condition Report)': _DocMeta(
     label: 'Electrical Condition Report',
-    subtitle: 'ECIR — wiring & installation safety',
+    subtitle: 'EICR — wiring & installation safety',
     icon: Icons.electrical_services_outlined,
     color: Color(0xFF8B5CF6),
     section: 'Safety Certificates',
+    whyItMatters:
+        'Confirms the electrical installation is safe. Rented homes in England '
+        'must be inspected at least every 5 years and tenants should be given a '
+        'copy of the report.',
   ),
 };
 
@@ -335,6 +381,87 @@ class _DocRowState extends State<_DocRow> {
     }
   }
 
+  Future<void> _openOfficial(_OfficialSource src) async {
+    try {
+      await launchUrl(Uri.parse(src.url), mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (mounted) showAbodeToast(context, 'Could not open gov.uk');
+    }
+  }
+
+  /// Explains a document the landlord has not provided, and gives the tenant a
+  /// ready-made message to chase it with.
+  void _showPendingInfo(_DocMeta? meta) {
+    final label = meta?.label ?? widget.type;
+    showAdaptiveSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        final p = AbodePalette.of(ctx);
+        final chase =
+            'Hi, could you share the $label for the property please? '
+            "It isn't in my Abode documents yet. Thanks.";
+        return Container(
+          decoration: BoxDecoration(
+            color: p.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          padding: const EdgeInsets.fromLTRB(22, 20, 22, 32),
+          child: Column(mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Container(
+                width: 40, height: 40,
+                decoration: BoxDecoration(
+                  color: (meta?.color ?? p.sub).withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(11)),
+                child: Icon(meta?.icon ?? Icons.description_outlined,
+                    color: meta?.color ?? p.sub, size: 20)),
+              const SizedBox(width: 12),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(label, style: TextStyle(color: p.text, fontSize: 16,
+                    fontWeight: FontWeight.w700, letterSpacing: -0.3)),
+                Text('Not provided yet',
+                    style: TextStyle(color: p.amber, fontSize: 12, fontWeight: FontWeight.w600)),
+              ])),
+            ]),
+            if (meta?.whyItMatters != null) ...[
+              const SizedBox(height: 18),
+              Text(meta!.whyItMatters!,
+                  style: TextStyle(color: p.sub, fontSize: 13.5, height: 1.55)),
+            ],
+            const SizedBox(height: 20),
+            GestureDetector(
+              onTap: () async {
+                await Clipboard.setData(ClipboardData(text: chase));
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
+                  showAbodeToast(context, 'Message copied — paste it to your landlord');
+                }
+              },
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                decoration: BoxDecoration(
+                  color: p.green, borderRadius: BorderRadius.circular(12)),
+                alignment: Alignment.center,
+                child: const Text('Copy a message to chase it',
+                    style: TextStyle(color: Colors.white, fontSize: 14,
+                        fontWeight: FontWeight.w700)),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Abode cannot upload this for you — only your landlord or agent can '
+              'provide it. Copy the message above and send it to them.',
+              style: TextStyle(color: p.muted, fontSize: 11.5, height: 1.45)),
+          ]),
+        );
+      },
+    );
+  }
+
   Future<void> _upload() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
@@ -409,8 +536,16 @@ class _DocRowState extends State<_DocRow> {
         } else {
           _open();
         }
+      } else if (meta?.official != null) {
+        // Public government publication — Abode provides it directly, for both
+        // landlords and tenants. Never a dead row.
+        _openOfficial(meta!.official!);
       } else if (widget.canUpload) {
         _upload();
+      } else {
+        // Was previously a no-op: a tenant tapping any "Pending" row got
+        // nothing at all, with no explanation and no way to chase it.
+        _showPendingInfo(meta);
       }
     }
 
@@ -584,8 +719,31 @@ class _DocRowState extends State<_DocRow> {
                               fontWeight: FontWeight.w700)),
                     ]),
                   )
+                else if (meta?.official != null)
+                  // Abode provides this one — never "Pending".
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF3B82F6).withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                          color: const Color(0xFF3B82F6).withValues(alpha: 0.3),
+                          width: 0.5),
+                    ),
+                    child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.open_in_new_rounded,
+                          size: 11, color: Color(0xFF3B82F6)),
+                      SizedBox(width: 4),
+                      Text('View guide',
+                          style: TextStyle(
+                              color: Color(0xFF3B82F6),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700)),
+                    ]),
+                  )
                 else
-                  // Tenant: pending
+                  // Tenant: not provided yet — tappable, explains itself.
                   Container(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 10, vertical: 5),
@@ -594,13 +752,17 @@ class _DocRowState extends State<_DocRow> {
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(color: p.border, width: 0.5),
                     ),
-                    child: Text(
-                      'Pending',
-                      style: TextStyle(
-                          color: p.muted,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600),
-                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Text(
+                        'Not provided',
+                        style: TextStyle(
+                            color: p.muted,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(width: 3),
+                      Icon(Icons.chevron_right_rounded, size: 13, color: p.muted),
+                    ]),
                   ),
               ],
             ),

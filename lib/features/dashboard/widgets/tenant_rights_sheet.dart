@@ -1,5 +1,6 @@
 import 'package:flow_app/core/widgets/adaptive_sheet.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_colors.dart';
 
@@ -163,13 +164,19 @@ class _TenantRightsSheetState extends State<_TenantRightsSheet> {
     return ListView(
       controller: widget.scrollController,
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
-      children: switch (_tab) {
-        _RightsTab.repairs   => _buildRepairs(),
-        _RightsTab.deposits  => _buildDeposits(),
-        _RightsTab.eviction  => _buildEviction(),
-        _RightsTab.privacy   => _buildPrivacy(),
-        _RightsTab.standards => _buildStandards(),
-      },
+      children: [
+        ...switch (_tab) {
+          _RightsTab.repairs   => _buildRepairs(),
+          _RightsTab.deposits  => _buildDeposits(),
+          _RightsTab.eviction  => _buildEviction(),
+          _RightsTab.privacy   => _buildPrivacy(),
+          _RightsTab.standards => _buildStandards(),
+        },
+        // Legal guidance with no sources and no review date is not
+        // trustworthy — especially while the law here is changing.
+        const SizedBox(height: 20),
+        const _SourcesFooter(),
+      ],
     );
   }
 
@@ -263,13 +270,16 @@ class _TenantRightsSheetState extends State<_TenantRightsSheet> {
     _RightCard(
       icon: Icons.gavel_outlined,
       color: _amber,
-      title: 'Section 21 — No-Fault Eviction',
+      title: 'The law here is changing — check before you rely on it',
       items: [
-        'Notice period is at least 2 months',
-        'Cannot be served in first 4 months of a new tenancy',
-        'Invalid if deposit is unprotected or Prescribed Information not served',
-        'Invalid if property has an HMO licence issue or improvement notice',
-        'Renters Rights Bill (2025) will abolish Section 21 — check latest guidance',
+        'The Renters\' Rights Act reforms how tenants can be evicted in England, '
+            'including removing "no-fault" Section 21 evictions',
+        'Different parts take effect at different times, and what applies to you '
+            'depends on when your tenancy started',
+        'Abode does not give legal advice — check the current position on gov.uk, '
+            'or get free advice from Shelter or Citizens Advice',
+        'Whatever the route, a landlord still cannot evict you without following '
+            'the correct legal process',
       ],
     ),
     const SizedBox(height: 12),
@@ -487,6 +497,62 @@ class _InfoBox extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+// ─── Sources ─────────────────────────────────────────────────────────────────
+// Shown under every tab. Guidance on legal matters needs to say where it came
+// from and when it was last checked, otherwise a tenant has no way to tell
+// whether it is current — which matters especially while eviction law is
+// changing.
+class _SourcesFooter extends StatelessWidget {
+  const _SourcesFooter();
+
+  static const _links = [
+    ('GOV.UK — private renting', 'https://www.gov.uk/private-renting'),
+    ('Shelter — free housing advice', 'https://england.shelter.org.uk/housing_advice'),
+    ('Citizens Advice — renting', 'https://www.citizensadvice.org.uk/housing/'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AbodePalette.of(context);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: p.border),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.info_outline, size: 14, color: p.muted),
+          const SizedBox(width: 7),
+          Text('Where this comes from',
+              style: TextStyle(color: p.text, fontSize: 13, fontWeight: FontWeight.w700)),
+        ]),
+        const SizedBox(height: 8),
+        Text(
+          'A plain-English summary for England, not legal advice. Rules differ in '
+          'Scotland, Wales and Northern Ireland, and eviction law is currently '
+          'changing. Always check the official source for your situation.',
+          style: TextStyle(color: p.sub, fontSize: 12, height: 1.5)),
+        const SizedBox(height: 12),
+        ..._links.map((l) => Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: GestureDetector(
+            onTap: () => launchUrl(Uri.parse(l.$2),
+                mode: LaunchMode.externalApplication),
+            child: Row(children: [
+              Icon(Icons.open_in_new_rounded, size: 13, color: p.green),
+              const SizedBox(width: 7),
+              Expanded(child: Text(l.$1,
+                  style: TextStyle(color: p.green, fontSize: 12.5,
+                      fontWeight: FontWeight.w600))),
+            ]),
+          ),
+        )),
+      ]),
     );
   }
 }
