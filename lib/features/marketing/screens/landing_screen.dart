@@ -652,7 +652,7 @@ class _Roles extends StatelessWidget {
       _RoleCard(tint: kTeal, ink: kTealOn, icon: Icons.person_outline_rounded, label: 'Tenant',
           bullets: ['Report a repair in seconds, track it to done', 'Every tenancy document in your pocket', 'Know your rights, deposit and notice'], badge: 'Free forever', badgeFree: true),
       _RoleCard(tint: kOrange, ink: kOrangeOn, icon: Icons.build_outlined, label: 'Contractor',
-          bullets: ['Get matched to jobs in your trade and area', 'Quote, invoice and get paid in-app', 'Keep 96% — no monthly fee'], badge: '4% per job'),
+          bullets: ['Get matched to jobs in your trade and area', 'Quote and invoice without leaving the job', 'Keep 96% — no monthly fee'], badge: '4% per job'),
       _RoleCard(tint: kPurple, ink: kPurpleOn, icon: Icons.shield_outlined, label: 'Agent',
           bullets: ['Manage portfolios across every client', 'Arrears, inspections and agreements', 'Spot compliance risk at a glance'], badge: 'Subscription'),
     ];
