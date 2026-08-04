@@ -1374,9 +1374,11 @@ class _ActiveTenancySection extends StatelessWidget {
       // Tenancy details — landlord, rent, deposit, lease dates
       _OverviewTenancyCard(tenancy: t),
 
-      // Right to Rent is per-tenancy (each landlord checks separately)
+      // Right to Rent is per-tenancy (each landlord checks separately), so the
+      // heading names its property — with two homes the sections are otherwise
+      // indistinguishable while scrolling.
       const SizedBox(height: 20),
-      _HomeSectionLabel(label: 'Right to Rent',
+      _HomeSectionLabel(label: 'Right to Rent · ${t.addressLine1}',
           subtitle: rtrVerified && hasShareCode ? 'All complete' : null,
           allGood: rtrVerified && hasShareCode),
       const SizedBox(height: 8),
@@ -1438,26 +1440,31 @@ List<_AlertItem> _tenancyAlerts(Tenancy t) {
       t.nextRentReviewDate!.isAfter(now) &&
       t.nextRentReviewDate!.difference(now).inDays <= 60;
 
+  // Alerts are pooled across homes on Overview, so each title names its
+  // property — two homes with unprotected deposits previously produced two
+  // identical "Deposit not protected" cards with no way to tell them apart.
+  final at = ' — ${t.addressLine1}';
+
   return [
     if (hasDeposit && !depositProtected)
       _AlertItem(
         icon: Icons.account_balance_outlined,
         color: const Color(0xFFF59E0B),
-        title: 'Deposit not protected',
+        title: 'Deposit not protected$at',
         subtitle: '${fmt.format(t.depositAmount)} — chase your landlord to register it',
       ),
     if (hasRentReview)
       _AlertItem(
         icon: Icons.event_note_outlined,
         color: const Color(0xFFF59E0B),
-        title: 'Rent review coming up',
+        title: 'Rent review coming up$at',
         subtitle: 'Due ${fmtDate(t.nextRentReviewDate!)} — ${t.nextRentReviewDate!.difference(now).inDays} days away',
       ),
     if (t.noticeServedDate != null && t.noticeGivenBy == 'landlord')
       _AlertItem(
         icon: Icons.gavel_outlined,
         color: const Color(0xFFEF4444),
-        title: 'Notice to vacate served',
+        title: 'Notice to vacate served$at',
         subtitle: t.expectedVacateDate != null
             ? 'Expected to vacate ${fmtDate(t.expectedVacateDate!)}'
             : 'A notice has been served on your tenancy',
@@ -2123,10 +2130,44 @@ class _RightToRentUploadCardState extends ConsumerState<_RightToRentUploadCard> 
                 ),
               ]),
             ),
+          ] else if (!_showPicker) ...[
+            // Resting state: one button, matching the share-code card above.
+            // Previously the six type chips and a dead grey "Select document
+            // type above" bar were always on screen, which is most of why this
+            // tab looked unfinished.
+            SizedBox(
+              width: double.infinity,
+              child: GestureDetector(
+                onTap: () => setState(() => _showPicker = true),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  decoration: BoxDecoration(
+                    color: _blue.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: _blue.withValues(alpha: 0.25)),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text('Upload document',
+                      style: TextStyle(color: _blue, fontSize: 13.5, fontWeight: FontWeight.w600)),
+                ),
+              ),
+            ),
           ] else ...[
             // Doc type picker
-            Text('SELECT DOCUMENT TYPE',
-                style: TextStyle(color: p.muted, fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.8)),
+            Row(children: [
+              Expanded(
+                child: Text('SELECT DOCUMENT TYPE',
+                    style: TextStyle(color: p.muted, fontSize: 10,
+                        fontWeight: FontWeight.w700, letterSpacing: 0.8)),
+              ),
+              GestureDetector(
+                onTap: () => setState(() {
+                  _showPicker = false;
+                  _selectedDocType = null;
+                }),
+                child: Text('Cancel', style: TextStyle(color: p.muted, fontSize: 11)),
+              ),
+            ]),
             const SizedBox(height: 8),
             Wrap(spacing: 6, runSpacing: 6,
               children: _kRtrDocTypes.map((type) {
@@ -2153,37 +2194,34 @@ class _RightToRentUploadCardState extends ConsumerState<_RightToRentUploadCard> 
                 );
               }).toList(),
             ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: GestureDetector(
-                onTap: (_selectedDocType != null && !_uploading) ? _pickAndUpload : null,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  decoration: BoxDecoration(
-                    color: _selectedDocType != null ? _blue : p.border,
-                    borderRadius: BorderRadius.circular(10),
+            // Confirm only appears once a type is chosen — no dead grey bar.
+            if (_selectedDocType != null) ...[
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: GestureDetector(
+                  onTap: _uploading ? null : _pickAndUpload,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    decoration: BoxDecoration(
+                      color: _blue,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    alignment: Alignment.center,
+                    child: _uploading
+                        ? const SizedBox(width: 16, height: 16,
+                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                        : const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                            Icon(Icons.upload_rounded, size: 16, color: Colors.white),
+                            SizedBox(width: 6),
+                            Text('Choose file',
+                              style: TextStyle(color: Colors.white,
+                                  fontSize: 13, fontWeight: FontWeight.w700)),
+                          ]),
                   ),
-                  alignment: Alignment.center,
-                  child: _uploading
-                      ? const SizedBox(width: 16, height: 16,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          Icon(Icons.upload_rounded, size: 16,
-                              color: _selectedDocType != null ? Colors.white : p.muted),
-                          const SizedBox(width: 6),
-                          Text(
-                            _selectedDocType == null ? 'Select document type above' : 'Upload document',
-                            style: TextStyle(
-                              color: _selectedDocType != null ? Colors.white : p.muted,
-                              fontSize: 13, fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ]),
                 ),
               ),
-            ),
+            ],
           ],
         ],
       ]),
@@ -2234,64 +2272,105 @@ class _RightToRentUploadCardState extends ConsumerState<_RightToRentUploadCard> 
   }
 }
 
-// ─── Overview sidebar tenancy card (compact) ─────────────────────────────────
+// ─── Tenancy detail card (My Home) ───────────────────────────────────────────
+// A two-column key/value grid rather than a sparse stack of icon rows. The old
+// version listed three or four short rows that each used roughly a sixth of the
+// card width and left the rest empty, which is why this tab read as the least
+// finished part of the app.
 class _OverviewTenancyCard extends StatelessWidget {
   final Tenancy tenancy;
   const _OverviewTenancyCard({required this.tenancy});
+
+  static const _months = ['Jan','Feb','Mar','Apr','May','Jun',
+                          'Jul','Aug','Sep','Oct','Nov','Dec'];
+  static String _d(DateTime d) => '${d.day} ${_months[d.month - 1]} ${d.year}';
 
   @override
   Widget build(BuildContext context) {
     final p   = AbodePalette.of(context);
     final fmt = NumberFormat.currency(symbol: '£', decimalDigits: 0);
     final t   = tenancy;
+    final depositProtected = t.depositRef != null && t.depositRef!.isNotEmpty;
+
+    final facts = <({String label, String value, Color? tone})>[
+      if (t.landlord?.fullName != null)
+        (label: 'Landlord', value: t.landlord!.fullName!, tone: null),
+      if (t.monthlyRent != null)
+        (label: 'Monthly rent', value: fmt.format(t.monthlyRent!), tone: null),
+      if ((t.depositAmount ?? 0) > 0)
+        (
+          label: 'Deposit',
+          value: depositProtected
+              ? '${fmt.format(t.depositAmount)} · ${t.depositScheme ?? "DPS"}'
+              : '${fmt.format(t.depositAmount)} · not protected',
+          tone: depositProtected ? null : p.amber,
+        ),
+      if (t.startDate != null && t.endDate != null)
+        (label: 'Lease', value: '${_d(t.startDate!)} → ${_d(t.endDate!)}', tone: null)
+      else if (t.startDate != null)
+        (label: 'Started', value: _d(t.startDate!), tone: null),
+      if (t.propertyType != null)
+        (label: 'Property type', value: t.propertyType!, tone: null),
+    ];
+
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: p.card,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: p.border),
         boxShadow: p.cardShadow,
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Container(width: 40, height: 40,
-            decoration: BoxDecoration(
-              color: _accent.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10)),
-            child: const Icon(Icons.home_outlined, color: _accent, size: 20)),
-          const SizedBox(width: 12),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(t.addressLine1,
-                style: TextStyle(color: p.text, fontSize: 14, fontWeight: FontWeight.w700),
-                maxLines: 1, overflow: TextOverflow.ellipsis),
-            Text(t.postcode, style: TextStyle(color: p.sub, fontSize: 12)),
+                style: TextStyle(color: p.text, fontSize: 16,
+                    fontWeight: FontWeight.w700, letterSpacing: -0.3),
+                maxLines: 2, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 1),
+            Text(t.postcode, style: TextStyle(color: p.muted, fontSize: 12)),
           ])),
+          const SizedBox(width: 10),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
             decoration: BoxDecoration(
               color: _statusColor(t.status, p).withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(20)),
             child: Text(_humaniseStatus(t.status),
                 style: TextStyle(color: _statusColor(t.status, p),
-                    fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.5)),
+                    fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 0.4)),
           ),
         ]),
-        const SizedBox(height: 12),
-        Divider(color: p.border, height: 1),
-        const SizedBox(height: 10),
-        if (t.landlord?.fullName != null) _Row(p: p,
-            icon: Icons.person_outline, text: 'Landlord: ${t.landlord!.fullName}'),
-        if (t.monthlyRent != null) _Row(p: p,
-            icon: Icons.payments_outlined, text: '${fmt.format(t.monthlyRent!)}/month'),
-        if ((t.depositAmount ?? 0) > 0) _Row(p: p,
-            icon: Icons.account_balance_outlined,
-            text: t.depositRef != null && t.depositRef!.isNotEmpty
-                ? 'Deposit protected · ${t.depositScheme ?? "DPS"}'
-                : 'Deposit: ${fmt.format(t.depositAmount)} (not yet protected)'),
-        if (t.startDate != null && t.endDate != null) _Row(p: p,
-            icon: Icons.calendar_today_outlined,
-            text: '${t.startDate!.day}/${t.startDate!.month}/${t.startDate!.year}'
-                ' · To ${t.endDate!.day}/${t.endDate!.month}/${t.endDate!.year}'),
+        if (facts.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          Divider(color: p.border, height: 1),
+          const SizedBox(height: 16),
+          LayoutBuilder(builder: (context, c) {
+            // Two columns where there is room, one when there is not.
+            final cols = c.maxWidth >= 460 ? 2 : 1;
+            const gap  = 20.0;
+            final w    = (c.maxWidth - gap * (cols - 1)) / cols;
+            return Wrap(
+              spacing: gap, runSpacing: 18,
+              children: facts.map((f) => SizedBox(
+                width: w,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(f.label.toUpperCase(),
+                      style: TextStyle(color: p.muted, fontSize: 10,
+                          fontWeight: FontWeight.w600, letterSpacing: 0.8)),
+                  const SizedBox(height: 4),
+                  Text(f.value,
+                      style: TextStyle(
+                        color: f.tone ?? p.text,
+                        fontSize: 14,
+                        fontWeight: f.tone != null ? FontWeight.w600 : FontWeight.w500),
+                      maxLines: 2, overflow: TextOverflow.ellipsis),
+                ]),
+              )).toList(),
+            );
+          }),
+        ],
       ]),
     );
   }

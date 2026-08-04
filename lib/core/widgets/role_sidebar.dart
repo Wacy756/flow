@@ -5,6 +5,11 @@ import '../../shared/widgets/flow_logo.dart';
 import '../theme/app_colors.dart';
 import '../theme/dialogs.dart';
 
+/// Role labels are passed in lowercase ('tenant', 'landlord'); capitalise here
+/// so every dashboard renders "Tenant" without each call site remembering to.
+String _titleCase(String s) =>
+    s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+
 /// Gold-standard sidebar used by all role dashboards.
 /// Pass [tabs] + [labelOf] + [iconOf] to configure nav items.
 class RoleSidebar<T> extends StatelessWidget {
@@ -74,7 +79,7 @@ class RoleSidebar<T> extends StatelessWidget {
                 decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
               ),
               const SizedBox(width: 5),
-              Text(roleLabel,
+              Text(_titleCase(roleLabel),
                 style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w500)),
             ]),
           ),
@@ -129,7 +134,7 @@ class RoleSidebar<T> extends StatelessWidget {
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(profile.fullName, overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: p.text, fontSize: 12, fontWeight: FontWeight.w600)),
-              Text(roleLabel, style: TextStyle(color: p.muted, fontSize: 10)),
+              Text(_titleCase(roleLabel), style: TextStyle(color: p.muted, fontSize: 10)),
             ])),
             GestureDetector(
               onTap: () => _confirmSignOut(context, onSignOut),
