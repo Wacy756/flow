@@ -993,7 +993,7 @@ class _TosGateState extends ConsumerState<_TosGate> {
           Text(
             'Before you can accept jobs on Abode, you must agree to our '
             'Contractor Terms of Service. This covers your responsibilities, '
-            'quality standards, dispute process, and the 4% platform fee.',
+            'quality standards, dispute process, and how payment works.',
             textAlign: TextAlign.center,
             style: TextStyle(color: p.sub, fontSize: 13, height: 1.5),
           ),

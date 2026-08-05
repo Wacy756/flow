@@ -9,9 +9,11 @@ class Incident {
   final String? tenancyId;
   final List<String> mediaUrls;
   final double? quoteAmount;
-  /// Abode's 4% cut — invisible to landlord, shown to contractor
+  /// Abode's platform fee cut, stored per-job. Currently always 0 — see
+  /// PlatformFee.kPlatformFeeLive in payment_state.dart. Not yet collected.
   final double? platformFee;
-  /// What the contractor actually receives (quoteAmount - platformFee)
+  /// What the contractor actually receives (quoteAmount - platformFee).
+  /// Equal to quoteAmount today, since platformFee is 0.
   final double? contractorPayout;
   /// 'unpaid' = not yet settled | 'payout_sent' = the landlord has confirmed
   /// they paid the contractor off-platform. Abode moves no money itself.

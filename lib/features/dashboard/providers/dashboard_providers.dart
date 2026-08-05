@@ -479,10 +479,6 @@ class IncidentActions extends _$IncidentActions {
       final amount = quoteAmount ?? (row?['quote_amount'] as num?)?.toDouble();
       final contractorId = row?['contractor_id'] as String?;
 
-      // Calculate the 4% platform fee split
-      final fee    = amount != null ? amount * 0.04 : null;
-      final payout = amount != null ? amount - fee! : null;
-
       await supabase.from('incidents').update({
         'status':            'in_progress',
         'quote_accepted_at': DateTime.now().toIso8601String(),

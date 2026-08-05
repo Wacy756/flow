@@ -1,4 +1,5 @@
 import 'incident.dart';
+import 'plan.dart' show AbodePricing;
 
 /// The one place that decides what a contractor is told about their money.
 ///
@@ -117,4 +118,60 @@ class JobSettlement {
 
   bool get isSettled => settledAt != null;
   String get methodLabel => SettlementMethod.labelFor(method);
+}
+
+// ─── Platform fee ───────────────────────────────────────────────────────────
+//
+// Abode's agreed take rate is 4% of the job value (AbodePricing.
+// contractorFeeRate) — but there is currently no mechanism that collects it.
+// The landlord pays the contractor directly, in full, off-platform; nothing
+// intercepts that payment to deduct a cut. Until Stripe Connect direct
+// charges ship in-app payment (the charge lands on the contractor's connected
+// account and Abode takes an application_fee_amount), asserting a fee with
+// nothing behind it would tell a contractor they're being paid less than they
+// actually receive.
+//
+// kPlatformFeeLive gates every fee-bearing surface, in-app AND marketing.
+// Flip it only when a real collection mechanism exists — never as a copy
+// change alone.
+
+/// Whether Abode currently collects a platform fee from any payment.
+/// False until Stripe Connect direct charges ship.
+const bool kPlatformFeeLive = false;
+
+class PlatformFee {
+  PlatformFee._();
+
+  /// The agreed rate, once collection is live. Inactive today — see
+  /// [kPlatformFeeLive].
+  static const double rate = AbodePricing.contractorFeeRate;
+
+  /// What a contractor actually keeps from a job of [quoteAmount] today.
+  /// The full amount while [kPlatformFeeLive] is false — the landlord pays
+  /// them in full, nothing is deducted anywhere in the chain.
+  static double contractorPayout(double quoteAmount) =>
+      kPlatformFeeLive ? quoteAmount * (1 - rate) : quoteAmount;
+
+  static double feeAmount(double quoteAmount) =>
+      kPlatformFeeLive ? quoteAmount * rate : 0;
+
+  /// e.g. "You keep 100%" today, "You keep 96%" once collection is live.
+  static String get keepLabel => kPlatformFeeLive
+      ? 'You keep ${((1 - rate) * 100).round()}%'
+      : 'You keep 100%';
+
+  /// The fee row label for a payout breakdown.
+  static String get feeRowLabel => kPlatformFeeLive
+      ? 'Platform fee (${(rate * 100).round()}%)'
+      : 'Platform fee (beta: none)';
+
+  /// Plain-English explanation for ToS, settings, job detail — never assert
+  /// a fee with nothing collecting it.
+  static String get explanation => kPlatformFeeLive
+      ? 'Abode charges a flat ${(rate * 100).round()}% platform fee, taken '
+        'automatically when you\'re paid.'
+      : 'During beta there is no platform fee — you keep 100% of what the '
+        'landlord pays you. A ${(rate * 100).round()}% fee will apply once '
+        'in-app payment launches, taken automatically, never billed '
+        'separately.';
 }

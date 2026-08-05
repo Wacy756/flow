@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../models/incident.dart';
+import '../models/payment_state.dart';
 import '../providers/dashboard_providers.dart';
 
 void showQuoteReviewSheet(
@@ -34,8 +35,8 @@ class _QuoteReviewSheetState extends ConsumerState<_QuoteReviewSheet> {
     final p       = AbodePalette.of(context);
     final state   = ref.watch(incidentActionsProvider);
     final amount  = widget.incident.quoteAmount;
-    final fee     = amount != null ? amount * 0.04 : null;
-    final payout  = amount != null && fee != null ? amount - fee : null;
+    final fee     = amount != null ? PlatformFee.feeAmount(amount) : null;
+    final payout  = amount != null ? PlatformFee.contractorPayout(amount) : null;
 
     final contractorName  = widget.incident.contractorName ?? 'Contractor';
     final contractorPhone = widget.incident.contractorPhone;
@@ -120,8 +121,11 @@ class _QuoteReviewSheetState extends ConsumerState<_QuoteReviewSheet> {
                             Icon(Icons.info_outline, size: 13, color: p.muted),
                             const SizedBox(width: 6),
                             Text(
-                              '4% platform fee (£${fee.toStringAsFixed(0)}) — '
-                              'contractor receives £${payout.toStringAsFixed(0)}',
+                              kPlatformFeeLive
+                                  ? '4% platform fee (£${fee.toStringAsFixed(0)}) — '
+                                    'contractor receives £${payout.toStringAsFixed(0)}'
+                                  : 'No platform fee during beta — contractor '
+                                    'receives the full £${payout.toStringAsFixed(0)}',
                               style: TextStyle(color: p.muted, fontSize: 11),
                             ),
                           ]),

@@ -293,8 +293,8 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
 
   Widget _buildPayoutCard() {
     final gross  = widget.job.quoteAmount ?? 0;
-    final fee    = widget.job.platformFee ?? (gross * 0.04);
-    final net    = widget.job.contractorPayout ?? (gross - fee);
+    final fee    = widget.job.platformFee ?? PlatformFee.feeAmount(gross);
+    final net    = widget.job.contractorPayout ?? PlatformFee.contractorPayout(gross);
     final state  = PaymentState.of(widget.job);
 
     // ── Payment journey ──────────────────────────────────────────────────────
@@ -378,8 +378,8 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
           _EarningsRow(label: 'Quote total',
               value: '£${gross.toStringAsFixed(2)}', p: p),
           const SizedBox(height: 6),
-          _EarningsRow(label: 'Platform fee (4%)',
-              value: '−£${fee.toStringAsFixed(2)}',
+          _EarningsRow(label: PlatformFee.feeRowLabel,
+              value: fee > 0 ? '−£${fee.toStringAsFixed(2)}' : '£0.00',
               valueColor: p.muted, p: p),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
@@ -805,7 +805,7 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
     double? preview;
     final raw = double.tryParse(_quoteController.text.trim());
     if (raw != null && raw > 0) {
-      preview = raw * 0.96;
+      preview = PlatformFee.contractorPayout(raw);
     }
 
     return Form(
@@ -876,7 +876,7 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
                       fontWeight: FontWeight.w600),
                 ),
                 const Spacer(),
-                Text('after 4% fee',
+                Text(kPlatformFeeLive ? 'after 4% fee' : 'no fee during beta',
                     style: TextStyle(color: p.sub, fontSize: 11)),
               ]),
             ),

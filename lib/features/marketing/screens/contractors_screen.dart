@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/router/app_router.dart';
+import '../../dashboard/models/payment_state.dart';
 import '../widgets/marketing_kit.dart';
 
 const _accent = kAmber; // contractor accent
@@ -86,7 +87,10 @@ class _Hero extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 18),
-        const Text('4% per completed job · No subscription · Paid direct by the landlord',
+        Text(
+          kPlatformFeeLive
+              ? '4% per completed job · No subscription · Paid direct by the landlord'
+              : 'No fees during beta · No subscription · Paid direct by the landlord',
             style: TextStyle(fontSize: 13, color: kMuted)),
       ],
     );
@@ -210,7 +214,13 @@ class _PaidRow extends StatelessWidget {
             const SizedBox(height: 16),
             const _PayStep(icon: Icons.request_quote_outlined, color: kBlue, label: 'Quote submitted', detail: '£140 · accepted by landlord', done: true),
             const _PayStep(icon: Icons.build_outlined, color: kOrange, label: 'Work completed', detail: 'Marked done · photos attached', done: true),
-            const _PayStep(icon: Icons.account_balance_wallet_outlined, color: kGreen, label: 'Landlord paid you direct', detail: 'You keep £134.40 · 4% fee £5.60', done: true, last: true),
+            _PayStep(
+              icon: Icons.account_balance_wallet_outlined, color: kGreen,
+              label: 'Landlord paid you direct',
+              detail: kPlatformFeeLive
+                  ? 'You keep £134.40 · 4% fee £5.60'
+                  : 'You keep £140.00 · no fee during beta',
+              done: true, last: true),
           ]),
         ),
       ),
@@ -283,7 +293,9 @@ class _MoneyBand extends StatelessWidget {
           const Eyebrow('STRAIGHT TALK ON MONEY', color: _accent),
           const SizedBox(height: 16),
           Text(
-            'You keep 96%. That’s the whole deal.',
+            kPlatformFeeLive
+                ? 'You keep 96%. That’s the whole deal.'
+                : 'You keep 100% during beta.',
             textAlign: TextAlign.center,
             style: TextStyle(
                 fontSize: mobile ? 32 : 42, fontWeight: FontWeight.w700, color: kText, letterSpacing: -1.2, height: 1.1),
@@ -293,18 +305,29 @@ class _MoneyBand extends StatelessWidget {
             spacing: 16,
             runSpacing: 16,
             alignment: WrapAlignment.center,
-            children: [
-              _MoneyTile(big: '96%', label: 'You keep', detail: 'of every completed job', accent: kGreen, mobile: mobile),
-              _MoneyTile(big: '4%', label: 'Platform fee', detail: 'only on completed work', accent: _accent, mobile: mobile),
-              _MoneyTile(big: '£0', label: 'To join', detail: 'no subscription, no lead fees', accent: kText, mobile: mobile),
-            ],
+            children: kPlatformFeeLive
+                ? [
+                    _MoneyTile(big: '96%', label: 'You keep', detail: 'of every completed job', accent: kGreen, mobile: mobile),
+                    _MoneyTile(big: '4%', label: 'Platform fee', detail: 'only on completed work', accent: _accent, mobile: mobile),
+                    _MoneyTile(big: '£0', label: 'To join', detail: 'no subscription, no lead fees', accent: kText, mobile: mobile),
+                  ]
+                : [
+                    _MoneyTile(big: '100%', label: 'You keep', detail: 'during beta — no fee taken', accent: kGreen, mobile: mobile),
+                    _MoneyTile(big: '4%', label: 'Fee lands', detail: 'when in-app payment launches', accent: _accent, mobile: mobile),
+                    _MoneyTile(big: '£0', label: 'To join', detail: 'no subscription, no lead fees', accent: kText, mobile: mobile),
+                  ],
           ),
           const SizedBox(height: 28),
-          const Text(
-            'No monthly subscription. No charge per lead. No listing fees. '
-            'You’re charged a flat 4% only when a job is completed and paid.',
+          Text(
+            kPlatformFeeLive
+                ? 'No monthly subscription. No charge per lead. No listing fees. '
+                  'You’re charged a flat 4% only when a job is completed and paid.'
+                : 'No monthly subscription. No charge per lead. No listing fees. '
+                  'During beta there’s no platform fee at all — the 4% starts '
+                  'once in-app payment launches, taken automatically, never '
+                  'billed separately.',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 14.5, color: kSub, height: 1.6),
+            style: const TextStyle(fontSize: 14.5, color: kSub, height: 1.6),
           ),
         ]),
       ),
@@ -453,8 +476,8 @@ class _Scenarios extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mobile = kIsMobile(context);
-    const cards = [
-      ScenarioCard(
+    final cards = [
+      const ScenarioCard(
         icon: Icons.plumbing_outlined, accent: kBlue,
         who: 'A plumber covering three postcodes',
         scenario: 'Used to find work through a letting agent who paid late and '
@@ -462,7 +485,7 @@ class _Scenarios extends StatelessWidget {
         outcome: 'Now picks up nearby jobs in-app, with a dated record of every '
             'approval — no more month-end chasing.',
       ),
-      ScenarioCard(
+      const ScenarioCard(
         icon: Icons.electrical_services_outlined, accent: kAmber,
         who: 'A NICEIC electrician going solo',
         scenario: 'Starting out with no reputation and no steady stream of work.',
@@ -473,8 +496,11 @@ class _Scenarios extends StatelessWidget {
         icon: Icons.handyman_outlined, accent: kGreen,
         who: 'A small maintenance firm',
         scenario: 'Two engineers, jobs and quotes scattered across texts and a notebook.',
-        outcome: 'Runs every job, quote and payment from one pipeline — and keeps 96% '
-            'of what they bill.',
+        outcome: kPlatformFeeLive
+            ? 'Runs every job, quote and payment from one pipeline — and keeps 96% '
+              'of what they bill.'
+            : 'Runs every job, quote and payment from one pipeline — and keeps '
+              'every pound they bill during beta.',
       ),
     ];
 
@@ -541,8 +567,11 @@ class _CtaBand extends StatelessWidget {
           const SizedBox(height: 32),
           CtaButton(label: 'Start taking jobs', onTap: () => context.go('${AppRoutes.auth}?role=contractor')),
           const SizedBox(height: 16),
-          const Text('4% per completed job · No subscription · Cancel any time',
-              textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: kMuted)),
+          Text(
+              kPlatformFeeLive
+                  ? '4% per completed job · No subscription · Cancel any time'
+                  : 'No fees during beta · No subscription · Cancel any time',
+              textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: kMuted)),
         ]),
       ),
     );

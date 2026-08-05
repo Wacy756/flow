@@ -2,6 +2,7 @@ import 'package:flow_app/core/widgets/adaptive_sheet.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../models/payment_state.dart';
 
 void showContractorTosSheet(BuildContext context) {
   showAdaptiveSheet(
@@ -88,7 +89,7 @@ class _TosSheet extends StatelessWidget {
                 '3.2 You must hold all trade-specific certifications required by UK law for the work you undertake (e.g. Gas Safe registration, NICEIC registration).\n\n'
                 '3.3 You must carry out all work to a professional standard, in compliance with applicable UK building regulations, health and safety legislation, and relevant British Standards.\n\n'
                 '3.4 You must not misrepresent your qualifications, experience, or insurance status on the Platform.\n\n'
-                '3.5 You must not use the Platform to solicit work directly from Landlords outside of the Platform in order to avoid the platform fee.\n\n'
+                '3.5 You must not use the Platform to solicit work directly from Landlords outside of the Platform in order to avoid the platform fee once it applies.\n\n'
                 '3.6 You must keep all personal data of Landlords and Tenants confidential and comply with the UK GDPR and Data Protection Act 2018.'),
 
               _section(p, '4. Job Completion & Evidence',
@@ -98,7 +99,7 @@ class _TosSheet extends StatelessWidget {
                 '4.4 Knowingly submitting false, misleading, or fabricated evidence of completed work constitutes grounds for immediate account suspension and may constitute fraud under the Fraud Act 2006.'),
 
               _section(p, '5. Platform Fee & Payment',
-                '5.1 Abode charges a platform fee of 4% of the agreed job value. This fee is reflected in the net amount shown against each Job.\n\n'
+                '${kPlatformFeeLive ? '5.1 Abode charges a platform fee of ${(PlatformFee.rate * 100).round()}% of the agreed job value, reflected in the net amount shown against each Job.' : '5.1 Abode\'s agreed platform fee is ${(PlatformFee.rate * 100).round()}% of the agreed job value, but it is not currently charged. During the current beta Abode collects no fee: the Landlord pays you the agreed amount in full, and no deduction is made from the amount shown against any Job. This clause will apply once fee collection goes live.'}\n\n'
                 '5.2 Abode does not hold client money, is not a payment institution, and does not transfer funds. Payment is made to you directly by the Landlord, by whatever method you agree with them.\n\n'
                 '5.3 The Landlord approving a Job marks it "Approved for payment" — a record that the amount has been agreed, not that it has been sent. It is marked "Paid" only once the Landlord confirms they have paid you, together with the method and date. Abode records these statements; it does not verify that funds were received.\n\n'
                 '5.4 If you have not been paid, your claim is against the Landlord. Abode is not liable for a Landlord\'s failure to pay and does not guarantee payment.\n\n'

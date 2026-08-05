@@ -13,6 +13,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../core/widgets/animated_page.dart';
 import '../../dashboard/models/plan.dart';
+import '../../dashboard/models/payment_state.dart';
 import '../../dashboard/providers/dashboard_providers.dart';
 import '../../dashboard/widgets/upgrade_sheet.dart';
 import '../providers/settings_providers.dart';
@@ -169,7 +170,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               style: TextStyle(color: p.text, fontSize: 14,
                                   fontWeight: FontWeight.w700)),
                           const SizedBox(height: 2),
-                          Text('4% platform fee per completed job',
+                          Text(
+                              kPlatformFeeLive
+                                  ? '4% platform fee per completed job'
+                                  : 'No platform fee during beta',
                               style: TextStyle(color: p.sub, fontSize: 12)),
                         ],
                       )),

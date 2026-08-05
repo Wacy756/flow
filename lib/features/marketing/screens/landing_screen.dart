@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/router/app_router.dart';
+import '../../dashboard/models/payment_state.dart';
 import '../../dashboard/widgets/portfolio_hero_card.dart';
 import '../widgets/marketing_kit.dart';
 
@@ -646,13 +647,18 @@ class _Roles extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mobile = kIsMobile(context);
-    const cards = [
-      _RoleCard(tint: kBlue, ink: kBlueOn, icon: Icons.home_work_outlined, label: 'Landlord',
+    final cards = [
+      const _RoleCard(tint: kBlue, ink: kBlueOn, icon: Icons.home_work_outlined, label: 'Landlord',
           bullets: ['Every property and document in one dashboard', 'Approve repairs and compliance in-app', 'Alerts before deadlines hit'], badge: 'First property free'),
-      _RoleCard(tint: kTeal, ink: kTealOn, icon: Icons.person_outline_rounded, label: 'Tenant',
+      const _RoleCard(tint: kTeal, ink: kTealOn, icon: Icons.person_outline_rounded, label: 'Tenant',
           bullets: ['Report a repair in seconds, track it to done', 'Every tenancy document in your pocket', 'Know your rights, deposit and notice'], badge: 'Free forever', badgeFree: true),
       _RoleCard(tint: kOrange, ink: kOrangeOn, icon: Icons.build_outlined, label: 'Contractor',
-          bullets: ['Get matched to jobs in your trade and area', 'Quote and invoice without leaving the job', 'Keep 96% — no monthly fee'], badge: '4% per job'),
+          bullets: [
+            'Get matched to jobs in your trade and area',
+            'Quote and invoice without leaving the job',
+            kPlatformFeeLive ? 'Keep 96% — no monthly fee' : 'Keep 100% during beta — no monthly fee',
+          ],
+          badge: kPlatformFeeLive ? '4% per job' : 'No fees in beta'),
       _RoleCard(tint: kPurple, ink: kPurpleOn, icon: Icons.shield_outlined, label: 'Agent',
           bullets: ['Manage portfolios across every client', 'Arrears, inspections and agreements', 'Spot compliance risk at a glance'], badge: 'Subscription'),
     ];

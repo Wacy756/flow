@@ -72,7 +72,11 @@ class AbodePricing {
   static const int meteredPencePerProperty = 125;
   static const int meteredFrom = 50;
 
-  /// Contractor take rate on completed jobs (they keep 96%).
+  /// Agreed platform fee rate for contractor jobs, once collection is live.
+  /// NOT currently charged — see PlatformFee.kPlatformFeeLive in
+  /// payment_state.dart. There is no mechanism collecting this today: the
+  /// landlord pays the contractor directly, in full. It activates when
+  /// Stripe Connect direct charges ship in-app payment.
   static const double contractorFeeRate = 0.04;
 
   static const List<AbodeBand> bands = [
