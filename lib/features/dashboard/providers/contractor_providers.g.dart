@@ -190,7 +190,7 @@ final contractorTermsAcceptedProvider =
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
 typedef ContractorTermsAcceptedRef = AutoDisposeFutureProviderRef<bool>;
-String _$jobSettlementsHash() => r'868d51eb2610946d5a0e4e79de61eb04515f095d';
+String _$jobSettlementsHash() => r'4bf70efebfac102c89f9cec779f6526ee70ab296';
 
 /// Settlement records keyed by job id.
 ///

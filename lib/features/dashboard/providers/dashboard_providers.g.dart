@@ -466,18 +466,14 @@ final contractorJobsProvider =
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
 typedef ContractorJobsRef = AutoDisposeFutureProviderRef<List<Incident>>;
-String _$availableJobsHash() => r'b792cbd5b5d3f719cfe032446703c81a032acb3b';
+String _$availableJobsHash() => r'8bb95eecbc00eda95a2c44290a7b2b7a1c520a5e';
 
-/// Open jobs a contractor may pick up. Two independent sources:
-///
-///   * Jobs from landlords who have added me to their own contractor list.
-///     These show regardless of central vetting and regardless of my service
-///     areas — if my landlord posts a job, I want to see it.
-///   * The open pool, but only if Abode has centrally vetted me, and only
-///     within the postcode prefixes I cover.
-///
-/// RLS enforces the same rule server-side (contractor_can_see_tenancy /
-/// incidents_read), so this filter is for relevance, not for security.
+/// Open jobs a contractor may pick up, matched server-side by
+/// available_jobs_for_contractor() (migration 023). Relevance — trade and
+/// area matching — is decided entirely in that RPC; this provider does not
+/// re-filter. Authorisation is separate and unaffected: the RPC runs
+/// SECURITY INVOKER, so RLS (contractor_can_see_tenancy / incidents_read)
+/// still applies underneath it and can only be narrowed here, never widened.
 ///
 /// Copied from [availableJobs].
 @ProviderFor(availableJobs)
@@ -496,6 +492,33 @@ final availableJobsProvider =
 @Deprecated('Will be removed in 3.0. Use Ref instead')
 // ignore: unused_element
 typedef AvailableJobsRef = AutoDisposeFutureProviderRef<List<Incident>>;
+String _$contractorMatchingGapsHash() =>
+    r'072560f1a42d672a9882823ef48829dc1710b770';
+
+/// Whether this contractor's trade or service area is unset. When either is
+/// empty the matching RPC treats that dimension as unrestricted (they see
+/// everything rather than nothing) — this drives a banner prompting them to
+/// narrow their profile, so an empty-looking pool full of irrelevant jobs
+/// reads as "finish your profile", not as a bug.
+///
+/// Copied from [contractorMatchingGaps].
+@ProviderFor(contractorMatchingGaps)
+final contractorMatchingGapsProvider =
+    AutoDisposeFutureProvider<({bool noTrades, bool noAreas})>.internal(
+      contractorMatchingGaps,
+      name: r'contractorMatchingGapsProvider',
+      debugGetCreateSourceHash:
+          const bool.fromEnvironment('dart.vm.product')
+              ? null
+              : _$contractorMatchingGapsHash,
+      dependencies: null,
+      allTransitiveDependencies: null,
+    );
+
+@Deprecated('Will be removed in 3.0. Use Ref instead')
+// ignore: unused_element
+typedef ContractorMatchingGapsRef =
+    AutoDisposeFutureProviderRef<({bool noTrades, bool noAreas})>;
 String _$propertyListingHash() => r'7290945e165061074077bbff36768d6c667718ae';
 
 /// See also [propertyListing].
@@ -1703,7 +1726,7 @@ final adminPayoutLogProvider =
 // ignore: unused_element
 typedef AdminPayoutLogRef =
     AutoDisposeFutureProviderRef<List<Map<String, dynamic>>>;
-String _$incidentActionsHash() => r'890912b79349956515fbf11ae95862e341110937';
+String _$incidentActionsHash() => r'4eb7c9fa52ab43395b13292cab82a9ee88b331a2';
 
 /// See also [IncidentActions].
 @ProviderFor(IncidentActions)

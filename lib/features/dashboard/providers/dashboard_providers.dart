@@ -1472,75 +1472,45 @@ Future<List<Incident>> contractorJobs(Ref ref) async {
 // Contractor — available jobs (approved, unassigned)
 // ---------------------------------------------------------------------------
 
-/// Open jobs a contractor may pick up. Two independent sources:
-///
-///   * Jobs from landlords who have added me to their own contractor list.
-///     These show regardless of central vetting and regardless of my service
-///     areas — if my landlord posts a job, I want to see it.
-///   * The open pool, but only if Abode has centrally vetted me, and only
-///     within the postcode prefixes I cover.
-///
-/// RLS enforces the same rule server-side (contractor_can_see_tenancy /
-/// incidents_read), so this filter is for relevance, not for security.
+/// Open jobs a contractor may pick up, matched server-side by
+/// available_jobs_for_contractor() (migration 023). Relevance — trade and
+/// area matching — is decided entirely in that RPC; this provider does not
+/// re-filter. Authorisation is separate and unaffected: the RPC runs
+/// SECURITY INVOKER, so RLS (contractor_can_see_tenancy / incidents_read)
+/// still applies underneath it and can only be narrowed here, never widened.
 @riverpod
 Future<List<Incident>> availableJobs(Ref ref) async {
   final user = supabase.auth.currentUser;
   if (user == null) return [];
 
-  final cpRow = await supabase
+  final rows = await supabase.rpc('available_jobs_for_contractor');
+  return (rows as List)
+      .map((r) => Incident.fromJson(Map<String, dynamic>.from(r as Map)))
+      .toList();
+}
+
+/// Whether this contractor's trade or service area is unset. When either is
+/// empty the matching RPC treats that dimension as unrestricted (they see
+/// everything rather than nothing) — this drives a banner prompting them to
+/// narrow their profile, so an empty-looking pool full of irrelevant jobs
+/// reads as "finish your profile", not as a bug.
+@riverpod
+Future<({bool noTrades, bool noAreas})> contractorMatchingGaps(Ref ref) async {
+  final user = supabase.auth.currentUser;
+  if (user == null) return (noTrades: false, noAreas: false);
+
+  final row = await supabase
       .from('contractor_details')
-      .select('verification_status, service_areas')
+      .select('work_types, service_areas')
       .eq('contractor_id', user.id)
       .maybeSingle();
 
-  final isVetted = cpRow?['verification_status'] == 'approved';
-
-  // Landlords who have actively linked me.
-  final linkRows = await supabase.rpc('list_my_landlords');
-  final myLandlords = (linkRows as List)
-      .map((r) => Map<String, dynamic>.from(r as Map))
-      .where((r) => r['status'] == 'active')
-      .map((r) => r['landlord_id'] as String)
-      .toSet();
-
-  // Nothing to show: not vetted for the pool and nobody has linked me.
-  if (!isVetted && myLandlords.isEmpty) return [];
-
-  final rawAreas = cpRow?['service_areas'];
-  final prefixes = rawAreas is List
-      ? rawAreas
-          .map((a) => (a is Map ? a['postcode_prefix']?.toString() ?? '' : '').toUpperCase())
-          .where((s) => s.isNotEmpty)
-          .toList()
-      : <String>[];
-
-  final rows = await supabase
-      .from('incidents')
-      .select('*, tenancy:tenancies!tenancy_id(landlord_id)')
-      .eq('status', 'approved')
-      .isFilter('contractor_id', null)
-      .order('created_at', ascending: false);
-
-  return (rows as List)
-      .where((r) {
-        final map = r as Map;
-        final declined = (map['declined_by'] as List? ?? []);
-        if (declined.contains(user.id)) return false;
-
-        final tenancy = map['tenancy'];
-        final landlordId =
-            tenancy is Map ? tenancy['landlord_id'] as String? : null;
-
-        // My own landlord's job — always relevant.
-        if (landlordId != null && myLandlords.contains(landlordId)) return true;
-
-        // Otherwise it's a pool job: vetted contractors, in-area only.
-        if (!isVetted || prefixes.isEmpty) return false;
-        final postcode = ((map['property_postcode'] as String?) ?? '').toUpperCase();
-        return prefixes.any((prefix) => postcode.startsWith(prefix));
-      })
-      .map((r) => Incident.fromJson(Map<String, dynamic>.from(r as Map)))
-      .toList();
+  final workTypes = row?['work_types'] as List?;
+  final serviceAreas = row?['service_areas'] as List?;
+  return (
+    noTrades: workTypes == null || workTypes.isEmpty,
+    noAreas: serviceAreas == null || serviceAreas.isEmpty,
+  );
 }
 
 // ---------------------------------------------------------------------------

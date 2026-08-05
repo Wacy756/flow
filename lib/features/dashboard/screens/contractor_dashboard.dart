@@ -913,6 +913,7 @@ class _AvailableContent extends ConsumerWidget {
               style: TextStyle(color: p.sub, fontSize: 13)),
           const SizedBox(height: 12),
           _AvailableCertWarning(),
+          _MatchingGapsBanner(),
           const SizedBox(height: 8),
           jobsAsync.when(
             loading: () => const SizedBox(
@@ -925,17 +926,10 @@ class _AvailableContent extends ConsumerWidget {
             ),
             data: (jobs) {
               if (jobs.isEmpty) {
-                // Distinguish "no service areas configured" from "no jobs in area"
-                final cp = ref.read(contractorProfileProvider).valueOrNull;
-                final hasServiceAreas =
-                    cp?.serviceAreas != null && cp!.serviceAreas.isNotEmpty;
                 return _EmptyCard(
-                  icon: hasServiceAreas
-                      ? Icons.search_off_outlined
-                      : Icons.map_outlined,
-                  message: hasServiceAreas
-                      ? 'No available jobs in your area\nCheck back soon or expand your service areas'
-                      : 'No service areas set\nGo to your profile settings to set the postcodes you cover',
+                  icon: Icons.search_off_outlined,
+                  message:
+                      'No available jobs right now\nCheck back soon, or widen your trade and service area',
                 );
               }
               return Column(
@@ -2566,6 +2560,49 @@ class _AvailableCertWarning extends ConsumerWidget {
                     fontSize: 12,
                     fontWeight: FontWeight.w600))),
       ]),
+    );
+  }
+}
+
+/// An unset trade or service area means the matching RPC shows everything
+/// for that dimension rather than nothing — so a contractor who hasn't
+/// finished their profile sees a full, largely irrelevant pool instead of an
+/// empty one. This tells them why, and prompts them to narrow it.
+class _MatchingGapsBanner extends ConsumerWidget {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = AbodePalette.of(context);
+    final gaps = ref.watch(contractorMatchingGapsProvider).valueOrNull;
+    if (gaps == null || (!gaps.noTrades && !gaps.noAreas)) {
+      return const SizedBox.shrink();
+    }
+
+    final missing = [
+      if (gaps.noTrades) 'trade',
+      if (gaps.noAreas) 'service area',
+    ].join(' and ');
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        decoration: BoxDecoration(
+          color: p.amber.withValues(alpha: 0.07),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: p.amber.withValues(alpha: 0.3)),
+        ),
+        child: Row(children: [
+          Icon(Icons.tune_rounded, color: p.amber, size: 16),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'You haven\'t set a $missing — showing every open job until you do. '
+              'Narrow it in your profile to see only relevant work.',
+              style: TextStyle(color: p.amber, fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ]),
+      ),
     );
   }
 }
