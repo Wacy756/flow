@@ -1106,6 +1106,7 @@ Future<List<Incident>> tenantIncidents(Ref ref) async {
       .from('incidents')
       .select(
           '*, tenant:profiles!tenant_id(full_name, email), '
+          'contractor:profiles!contractor_id(full_name, phone), '
           'tenancy:tenancies!tenancy_id(property:properties!property_id(address_line_1, postcode))')
       .inFilter('tenancy_id', ids)
       .order('created_at', ascending: false);

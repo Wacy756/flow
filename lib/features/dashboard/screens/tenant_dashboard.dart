@@ -400,6 +400,13 @@ class _OverviewContent extends ConsumerWidget {
           )
         : const SizedBox.shrink();
 
+    // Confirmed visits, soonest first — a tenant previously had no single
+    // place to see who's coming and when; they only found out by opening the
+    // job's own thread.
+    final upcomingVisits = (incidentsAsync.valueOrNull ?? [])
+        .where((i) => i.status == 'visit_confirmed' && i.confirmedVisitSlot != null)
+        .toList();
+
     // ── Left-column content ────────────────────────────────────────────────────
     Widget leftColumn() => Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -409,6 +416,12 @@ class _OverviewContent extends ConsumerWidget {
           padding: EdgeInsets.fromLTRB(
               isDesktop ? 0 : 20, isDesktop ? 12 : 20, isDesktop ? 0 : 20, 12),
           child: _HomeCard(tenancy: t, onGoToMaintenance: onGoToMaintenance),
+        )),
+
+        // Next visit — who's coming and when, in one place.
+        ...upcomingVisits.map((i) => Padding(
+          padding: EdgeInsets.fromLTRB(isDesktop ? 0 : 20, 0, isDesktop ? 0 : 20, 12),
+          child: _NextVisitCard(incident: i, onTap: onGoToMaintenance),
         )),
 
         // Needs attention — urgent items belong on the dashboard, not buried
@@ -1772,6 +1785,58 @@ class _AlertCard extends StatelessWidget {
       ])),
     ]),
   );
+}
+
+// ─── Next visit ───────────────────────────────────────────────────────────────
+// Who's coming and when, in one place — previously only visible by opening
+// the job's own thread.
+class _NextVisitCard extends StatelessWidget {
+  final Incident incident;
+  final VoidCallback onTap;
+  const _NextVisitCard({required this.incident, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AbodePalette.of(context);
+    final slot = incident.confirmedVisitSlot!;
+    final label = slot['label'] as String? ?? 'Confirmed';
+    final contractor = incident.contractorName;
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: _accent.withValues(alpha: 0.07),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: _accent.withValues(alpha: 0.2)),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(Icons.event_available_rounded, size: 17, color: _accent),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Next visit',
+                  style: TextStyle(color: _accent, fontSize: 13, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 2),
+              Text(incident.title,
+                  style: TextStyle(color: p.text, fontSize: 12.5, fontWeight: FontWeight.w600),
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
+              const SizedBox(height: 3),
+              Text(label,
+                  style: TextStyle(color: p.sub, fontSize: 12, height: 1.4)),
+              if (contractor != null) ...[
+                const SizedBox(height: 2),
+                Text('$contractor is coming',
+                    style: TextStyle(color: p.muted, fontSize: 11.5)),
+              ],
+            ]),
+          ),
+          Icon(Icons.chevron_right_rounded, color: _accent, size: 18),
+        ]),
+      ),
+    );
+  }
 }
 
 // ─── Resource card (with description) ────────────────────────────────────────
