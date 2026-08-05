@@ -318,12 +318,15 @@ Future<Map<String, JobSettlement>> jobSettlements(Ref ref) async {
     out.putIfAbsent(jobId, () => JobSettlement(
       jobId: jobId,
       amount: (map['amount'] as num?)?.toDouble(),
+      // .toLocal(): see the comment on Incident.paymentConfirmedAt — every
+      // payment date must be converted once, right after parsing, so nothing
+      // downstream ever formats a UTC-flagged DateTime as if it were local.
       approvedAt: map['released_at'] == null
           ? null
-          : DateTime.tryParse(map['released_at'] as String),
+          : DateTime.tryParse(map['released_at'] as String)?.toLocal(),
       settledAt: map['settled_at'] == null
           ? null
-          : DateTime.tryParse(map['settled_at'] as String),
+          : DateTime.tryParse(map['settled_at'] as String)?.toLocal(),
       method: map['settlement_method'] as String?,
       reference: map['settlement_reference'] as String?,
     ));

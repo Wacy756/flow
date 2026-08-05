@@ -174,8 +174,13 @@ class Incident {
       payoutStatus:       json['payout_status']       as String? ?? 'pending',
       quoteAcceptedAt:    json['quote_accepted_at'] == null ? null
           : DateTime.tryParse(json['quote_accepted_at'] as String),
+      // .toLocal(): Supabase returns timestamptz as UTC. Comparing or
+      // formatting a UTC-flagged DateTime against local wall-clock values
+      // (DateFormat, DateTime.now().month) silently uses UTC calendar
+      // fields — correct instant, wrong displayed day. Convert once here so
+      // every consumer gets local-correct .day/.month/.year for free.
       paymentConfirmedAt: json['payment_confirmed_at'] == null ? null
-          : DateTime.tryParse(json['payment_confirmed_at'] as String),
+          : DateTime.tryParse(json['payment_confirmed_at'] as String)?.toLocal(),
       isTenantCompleted: json['is_tenant_completed'] as bool? ?? false,
       isContractorCompleted: json['is_contractor_completed'] as bool? ?? false,
       contractorId: json['contractor_id'] as String?,

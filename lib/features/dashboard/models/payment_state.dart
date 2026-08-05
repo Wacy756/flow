@@ -117,17 +117,4 @@ class JobSettlement {
 
   bool get isSettled => settledAt != null;
   String get methodLabel => SettlementMethod.labelFor(method);
-
-  factory JobSettlement.fromJson(Map<String, dynamic> json) => JobSettlement(
-    jobId: json['job_id'] as String,
-    amount: (json['amount'] as num?)?.toDouble(),
-    approvedAt: json['approved_at'] == null
-        ? null
-        : DateTime.tryParse(json['approved_at'] as String),
-    settledAt: json['settled_at'] == null
-        ? null
-        : DateTime.tryParse(json['settled_at'] as String),
-    method: json['settlement_method'] as String?,
-    reference: json['settlement_reference'] as String?,
-  );
 }
