@@ -1,0 +1,22 @@
+-- ============================================================
+-- Abode — Drop job_quotes (Phase 5)
+-- Migration 025
+--
+-- job_quotes has a real schema (unique (incident_id, contractor_id), a
+-- status check, RLS wired up) and zero rows. Verified zero references
+-- anywhere in Dart or edge functions — built, never wired to the client.
+--
+-- Decision: drop it rather than build it out. Multi-quote comparison solves
+-- "several strangers competitively bidding on one job" — but Phase 1 already
+-- pushed this product toward "assign work to your own trusted contractor"
+-- (landlord_contractors, assign_contractor_to_job), which is explicitly a
+-- curated-contractor model, not a marketplace. incidents.quote_amount — one
+-- quote per job — is what's actually live, and the whole approve / dispute /
+-- payment flow is built around it. Building comparison UI now would serve a
+-- dynamic nothing else in the roadmap points toward, for a table that has
+-- never held a single real row. Rebuilding it later, if the product
+-- direction changes, is a fair trade against carrying dead, RLS-wired
+-- surface area indefinitely.
+-- ============================================================
+
+DROP TABLE IF EXISTS public.job_quotes;
