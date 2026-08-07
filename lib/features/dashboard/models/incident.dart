@@ -9,9 +9,17 @@ class Incident {
   final String? tenancyId;
   final List<String> mediaUrls;
   final double? quoteAmount;
-  /// Abode's 4% cut — invisible to landlord, shown to contractor
+  /// 'fixed' (price quoted up front) | 'time_based' (estimate now,
+  /// final charge on completion — the Silver Saints partner model)
+  final String pricingModel;
+  /// Rough estimate range shown to tenant/landlord for time-based jobs
+  final double? estimateLow;
+  final double? estimateHigh;
+  /// Actual amount billed, set on completion; supersedes the estimate
+  final double? finalCharge;
+  /// Abode's 4.5% cut — invisible to landlord, shown to contractor
   final double? platformFee;
-  /// What the contractor actually receives (quoteAmount - platformFee)
+  /// What the contractor actually receives (billable amount - platformFee)
   final double? contractorPayout;
   /// 'unpaid' | 'landlord_paid' | 'payout_sent'
   final String paymentStatus;
@@ -75,6 +83,10 @@ class Incident {
     this.tenancyId,
     this.mediaUrls = const [],
     this.quoteAmount,
+    this.pricingModel = 'fixed',
+    this.estimateLow,
+    this.estimateHigh,
+    this.finalCharge,
     this.platformFee,
     this.contractorPayout,
     this.paymentStatus = 'unpaid',
@@ -162,6 +174,10 @@ class Incident {
       tenancyId: json['tenancy_id'] as String?,
       mediaUrls: media,
       quoteAmount:        (json['quote_amount']       as num?)?.toDouble(),
+      pricingModel:       json['pricing_model']       as String? ?? 'fixed',
+      estimateLow:        (json['estimate_low']       as num?)?.toDouble(),
+      estimateHigh:       (json['estimate_high']      as num?)?.toDouble(),
+      finalCharge:        (json['final_charge']       as num?)?.toDouble(),
       platformFee:        (json['platform_fee']       as num?)?.toDouble(),
       contractorPayout:   (json['contractor_payout']  as num?)?.toDouble(),
       paymentStatus:      json['payment_status']      as String? ?? 'unpaid',
@@ -223,4 +239,20 @@ class Incident {
   String get displayStatus => status.replaceAll('_', ' ');
 
   bool get isActive => status != 'completed';
+
+  bool get isTimeBased => pricingModel == 'time_based';
+
+  /// The amount billing runs off: final charge once set, estimate/quote before.
+  double? get billableAmount => finalCharge ?? quoteAmount;
+
+  /// "£120–£240", "£120", or null when no estimate/quote exists.
+  String? get priceLabel {
+    if (finalCharge != null) return '£${finalCharge!.toStringAsFixed(2)}';
+    final low = estimateLow ?? quoteAmount;
+    if (low == null) return null;
+    if (isTimeBased && estimateHigh != null && estimateHigh != low) {
+      return '£${low.toStringAsFixed(0)}–£${estimateHigh!.toStringAsFixed(0)}';
+    }
+    return '£${low.toStringAsFixed(2)}';
+  }
 }

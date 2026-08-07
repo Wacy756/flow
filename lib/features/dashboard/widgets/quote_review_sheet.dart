@@ -34,8 +34,9 @@ class _QuoteReviewSheetState extends ConsumerState<_QuoteReviewSheet> {
     final p       = AbodePalette.of(context);
     final state   = ref.watch(incidentActionsProvider);
     final amount  = widget.incident.quoteAmount;
-    final fee     = amount != null ? amount * 0.04 : null;
+    final fee     = amount != null ? amount * 0.045 : null;
     final payout  = amount != null && fee != null ? amount - fee : null;
+    final isEstimate = widget.incident.isTimeBased;
 
     final contractorName  = widget.incident.contractorName ?? 'Contractor';
     final contractorPhone = widget.incident.contractorPhone;
@@ -97,16 +98,24 @@ class _QuoteReviewSheetState extends ConsumerState<_QuoteReviewSheet> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Quote amount',
+                      Text(isEstimate ? 'Estimated cost' : 'Quote amount',
                           style: TextStyle(color: p.sub, fontSize: 12,
                               fontWeight: FontWeight.w600, letterSpacing: 0.3)),
                       const SizedBox(height: 6),
                       Text(
-                        amount != null ? '£${amount.toStringAsFixed(0)}' : '—',
+                        widget.incident.priceLabel ?? '—',
                         style: TextStyle(
                             color: p.text, fontSize: 40,
                             fontWeight: FontWeight.w800, letterSpacing: -2),
                       ),
+                      if (isEstimate) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Time-based job — the contractor will confirm the '
+                          'final charge once the work is complete.',
+                          style: TextStyle(color: p.sub, fontSize: 12),
+                        ),
+                      ],
                       if (fee != null && payout != null) ...[
                         const SizedBox(height: 10),
                         Container(
@@ -120,8 +129,11 @@ class _QuoteReviewSheetState extends ConsumerState<_QuoteReviewSheet> {
                             Icon(Icons.info_outline, size: 13, color: p.muted),
                             const SizedBox(width: 6),
                             Text(
-                              '4% platform fee (£${fee.toStringAsFixed(0)}) — '
-                              'contractor receives £${payout.toStringAsFixed(0)}',
+                              isEstimate
+                                  ? '4.5% platform fee applies to the final '
+                                    'charge on completion'
+                                  : '4.5% platform fee (£${fee.toStringAsFixed(0)}) — '
+                                    'contractor receives £${payout.toStringAsFixed(0)}',
                               style: TextStyle(color: p.muted, fontSize: 11),
                             ),
                           ]),

@@ -424,6 +424,17 @@ class IncidentActions extends _$IncidentActions {
           .from('incidents')
           .update({'status': 'approved'})
           .eq('id', incidentId);
+
+      // Email the job lead to partner contractors covering this postcode
+      // (Silver Saints Email-to-Case intake). Non-fatal — the job is in the
+      // pool either way.
+      try {
+        await supabase.functions.invoke('partner-lead-email',
+            body: {'incident_id': incidentId});
+      } catch (e) {
+        dev.log('partner-lead-email failed', error: e, name: 'dashboard');
+      }
+
       state = const AsyncData(null);
       ref.invalidate(landlordIncidentsProvider);
     } catch (e, st) {
@@ -443,10 +454,6 @@ class IncidentActions extends _$IncidentActions {
 
       final amount = quoteAmount ?? (row?['quote_amount'] as num?)?.toDouble();
       final contractorId = row?['contractor_id'] as String?;
-
-      // Calculate the 4% platform fee split
-      final fee    = amount != null ? amount * 0.04 : null;
-      final payout = amount != null ? amount - fee! : null;
 
       await supabase.from('incidents').update({
         'status':            'in_progress',
@@ -1493,7 +1500,15 @@ class SubmitQuote extends _$SubmitQuote {
   @override
   AsyncValue<void> build() => const AsyncData(null);
 
-  Future<bool> submit(String incidentId, double amount) async {
+  /// [amount] is the fixed price, or the low end of the estimate when
+  /// [timeBased] is true. Time-based jobs proceed on the estimate and are
+  /// billed off the final charge submitted at completion.
+  Future<bool> submit(
+    String incidentId,
+    double amount, {
+    bool timeBased = false,
+    double? estimateHigh,
+  }) async {
     state = const AsyncLoading();
     final user = supabase.auth.currentUser;
     if (user == null) {
@@ -1505,6 +1520,9 @@ class SubmitQuote extends _$SubmitQuote {
         'status': 'quoted',
         'quote_amount': amount,
         'contractor_id': user.id,
+        'pricing_model': timeBased ? 'time_based' : 'fixed',
+        'estimate_low': timeBased ? amount : null,
+        'estimate_high': timeBased ? estimateHigh : null,
       }).eq('id', incidentId);
       ref.invalidate(contractorJobsProvider);
       ref.invalidate(availableJobsProvider);
@@ -1608,20 +1626,39 @@ class ContractorMarkComplete extends _$ContractorMarkComplete {
   @override
   AsyncValue<void> build() => const AsyncData(null);
 
-  Future<bool> markComplete(String incidentId) async {
+  /// [finalCharge] is required for time-based jobs — it's the amount actually
+  /// billed (supersedes the estimate; the DB recomputes fee/payout from it).
+  Future<bool> markComplete(String incidentId, {double? finalCharge}) async {
     state = const AsyncLoading();
     try {
       final current = await supabase
           .from('incidents')
-          .select('is_tenant_completed, tenant_id, title')
+          .select('is_tenant_completed, tenant_id, title, '
+              'tenancy:tenancies!tenancy_id(landlord_id)')
           .eq('id', incidentId)
           .single();
 
       final bothDone = current['is_tenant_completed'] == true;
       await supabase.from('incidents').update({
         'is_contractor_completed': true,
+        if (finalCharge != null) 'final_charge': finalCharge,
         if (bothDone) 'status': 'completed',
       }).eq('id', incidentId);
+
+      // Tell the landlord what the job actually cost
+      final landlordId =
+          (current['tenancy'] as Map?)?['landlord_id'] as String?;
+      if (finalCharge != null && landlordId != null) {
+        final title = current['title'] as String? ?? 'Job';
+        await supabase.from('notifications').insert({
+          'user_id': landlordId,
+          'type':    'final_charge_submitted',
+          'title':   'Final charge submitted',
+          'body':    'The final charge for "$title" is '
+                     '£${finalCharge.toStringAsFixed(2)}.',
+          'data': {'incident_id': incidentId},
+        });
+      }
 
       // Notify tenant to confirm (or celebrate completion)
       final tenantId = current['tenant_id'] as String?;

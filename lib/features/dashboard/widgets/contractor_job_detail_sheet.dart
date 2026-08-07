@@ -75,8 +75,10 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
   AbodePalette get p => AbodePalette.of(context);
 
   final _quoteController = TextEditingController();
+  final _estimateHighController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _showQuoteForm = false;
+  bool _timeBased = false;
 
   @override
   void initState() {
@@ -87,6 +89,7 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
   @override
   void dispose() {
     _quoteController.dispose();
+    _estimateHighController.dispose();
     super.dispose();
   }
 
@@ -291,8 +294,8 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
   // ── Payout card ──────────────────────────────────────────────────────────────
 
   Widget _buildPayoutCard() {
-    final gross  = widget.job.quoteAmount ?? 0;
-    final fee    = widget.job.platformFee ?? (gross * 0.04);
+    final gross  = widget.job.billableAmount ?? 0;
+    final fee    = widget.job.platformFee ?? (gross * 0.045);
     final net    = widget.job.contractorPayout ?? (gross - fee);
     final status = widget.job.paymentStatus; // unpaid | landlord_paid | payout_sent
 
@@ -373,10 +376,20 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
             ),
           ]),
           const SizedBox(height: 14),
-          _EarningsRow(label: 'Quote total',
+          if (widget.job.isTimeBased && widget.job.priceLabel != null &&
+              widget.job.finalCharge == null) ...[
+            _EarningsRow(label: 'Estimate',
+                value: widget.job.priceLabel!, p: p),
+            const SizedBox(height: 6),
+          ],
+          _EarningsRow(
+              label: widget.job.finalCharge != null
+                  ? 'Final charge'
+                  : widget.job.isTimeBased ? 'Billing basis (low end)'
+                                           : 'Quote total',
               value: '£${gross.toStringAsFixed(2)}', p: p),
           const SizedBox(height: 6),
-          _EarningsRow(label: 'Platform fee (4%)',
+          _EarningsRow(label: 'Platform fee (4.5%)',
               value: '−£${fee.toStringAsFixed(2)}',
               valueColor: p.muted, p: p),
           Padding(
@@ -626,8 +639,9 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
                         fontWeight: FontWeight.w600)),
                 const SizedBox(height: 2),
                 Text(
-                  widget.job.quoteAmount != null
-                      ? '£${widget.job.quoteAmount!.toStringAsFixed(2)} submitted'
+                  widget.job.priceLabel != null
+                      ? '${widget.job.isTimeBased ? 'Est. ' : ''}'
+                        '${widget.job.priceLabel} submitted'
                       : 'Waiting for landlord to review',
                   style: TextStyle(color: p.sub, fontSize: 12),
                 ),
@@ -782,7 +796,7 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
     double? preview;
     final raw = double.tryParse(_quoteController.text.trim());
     if (raw != null && raw > 0) {
-      preview = raw * 0.96;
+      preview = raw * 0.955;
     }
 
     return Form(
@@ -795,6 +809,31 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
                   color: p.text,
                   fontSize: 16,
                   fontWeight: FontWeight.w700)),
+          const SizedBox(height: 12),
+          // Pricing model toggle
+          Row(children: [
+            _PricingModeChip(
+              label: 'Fixed price',
+              selected: !_timeBased,
+              p: p,
+              onTap: () => setState(() => _timeBased = false),
+            ),
+            const SizedBox(width: 8),
+            _PricingModeChip(
+              label: 'Time-based estimate',
+              selected: _timeBased,
+              p: p,
+              onTap: () => setState(() => _timeBased = true),
+            ),
+          ]),
+          if (_timeBased) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Give a rough range now — you\'ll enter the final charge when '
+              'the work is done.',
+              style: TextStyle(color: p.sub, fontSize: 12),
+            ),
+          ],
           const SizedBox(height: 12),
           // Amount input
           TextFormField(
@@ -826,12 +865,59 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
               ),
             ),
             validator: (v) {
-              if (v == null || v.trim().isEmpty) return 'Enter a quote amount';
+              if (v == null || v.trim().isEmpty) {
+                return _timeBased ? 'Enter the low end of your estimate'
+                                  : 'Enter a quote amount';
+              }
               if (double.tryParse(v.trim()) == null) return 'Invalid amount';
               if (double.parse(v.trim()) <= 0) return 'Must be greater than £0';
               return null;
             },
           ),
+          if (_timeBased) ...[
+            const SizedBox(height: 10),
+            TextFormField(
+              controller: _estimateHighController,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              onChanged: (_) => setState(() {}),
+              style: TextStyle(
+                  color: p.text, fontSize: 16, fontWeight: FontWeight.w600),
+              decoration: InputDecoration(
+                labelText: 'Up to (optional)',
+                labelStyle: TextStyle(color: p.sub, fontSize: 13),
+                hintText: '0.00',
+                hintStyle: TextStyle(color: p.muted),
+                prefixText: '£ ',
+                prefixStyle: TextStyle(
+                    color: p.text, fontSize: 16, fontWeight: FontWeight.w600),
+                filled: true,
+                fillColor: p.card,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: p.border),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: p.border),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: p.orange, width: 1.5),
+                ),
+              ),
+              validator: (v) {
+                if (v == null || v.trim().isEmpty) return null;
+                final high = double.tryParse(v.trim());
+                if (high == null) return 'Invalid amount';
+                final low = double.tryParse(_quoteController.text.trim());
+                if (low != null && high < low) {
+                  return 'Must be at least the low end';
+                }
+                return null;
+              },
+            ),
+          ],
           // Live payout preview
           if (preview != null) ...[
             const SizedBox(height: 10),
@@ -846,14 +932,16 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
                 Icon(Icons.payments_outlined, color: p.green, size: 14),
                 const SizedBox(width: 8),
                 Text(
-                  'Your payout: £${preview.toStringAsFixed(2)}',
+                  _timeBased
+                      ? 'Est. payout from: £${preview.toStringAsFixed(2)}'
+                      : 'Your payout: £${preview.toStringAsFixed(2)}',
                   style: TextStyle(
                       color: p.green,
                       fontSize: 13,
                       fontWeight: FontWeight.w600),
                 ),
                 const Spacer(),
-                Text('after 4% fee',
+                Text('after 4.5% fee',
                     style: TextStyle(color: p.sub, fontSize: 11)),
               ]),
             ),
@@ -893,8 +981,8 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
                       child: CircularProgressIndicator(
                           strokeWidth: 2, color: Colors.white),
                     )
-                  : const Text('Submit Quote',
-                      style: TextStyle(
+                  : Text(_timeBased ? 'Submit Estimate' : 'Submit Quote',
+                      style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.w700)),
             ),
@@ -945,8 +1033,13 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
   Future<void> _submitQuote() async {
     if (!_formKey.currentState!.validate()) return;
     final amount = double.parse(_quoteController.text.trim());
-    final ok =
-        await ref.read(submitQuoteProvider.notifier).submit(widget.job.id, amount);
+    final high = double.tryParse(_estimateHighController.text.trim());
+    final ok = await ref.read(submitQuoteProvider.notifier).submit(
+          widget.job.id,
+          amount,
+          timeBased: _timeBased,
+          estimateHigh: _timeBased ? high : null,
+        );
     if (ok && mounted) widget.onDismiss?.call();
   }
 
@@ -959,13 +1052,95 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
   }
 
   Future<void> _markComplete() async {
+    double? finalCharge;
+    // Time-based jobs are billed off the actual charge, entered on completion
+    if (widget.job.isTimeBased && widget.job.finalCharge == null) {
+      finalCharge = await _promptFinalCharge();
+      if (finalCharge == null) return; // cancelled
+    }
     final ok = await ref
         .read(contractorMarkCompleteProvider.notifier)
-        .markComplete(widget.job.id);
+        .markComplete(widget.job.id, finalCharge: finalCharge);
     if (mounted) widget.onDismiss?.call();
     if (!ok && mounted) {
       showAbodeToast(context, 'Failed to mark job complete.', isError: true);
     }
+  }
+
+  Future<double?> _promptFinalCharge() async {
+    final controller = TextEditingController(
+        text: widget.job.estimateLow?.toStringAsFixed(2) ?? '');
+    final formKey = GlobalKey<FormState>();
+    final result = await showDialog<double>(
+      context: context,
+      builder: (ctx) {
+        final p = AbodePalette.of(ctx);
+        return AlertDialog(
+          backgroundColor: p.surface,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Text('Final charge',
+              style: TextStyle(
+                  color: p.text, fontSize: 18, fontWeight: FontWeight.w800)),
+          content: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.job.priceLabel != null
+                      ? 'Estimated ${widget.job.priceLabel}. Enter the amount '
+                        'actually charged for this job.'
+                      : 'Enter the amount actually charged for this job.',
+                  style: TextStyle(color: p.sub, fontSize: 13),
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: controller,
+                  autofocus: true,
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'Final charge (£)',
+                    prefixText: '£ ',
+                  ),
+                  validator: (v) {
+                    if (v == null || v.trim().isEmpty) return 'Enter an amount';
+                    final n = double.tryParse(v.trim());
+                    if (n == null) return 'Invalid number';
+                    if (n <= 0) return 'Must be > 0';
+                    return null;
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              style: TextButton.styleFrom(foregroundColor: p.muted),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                if (!formKey.currentState!.validate()) return;
+                Navigator.of(ctx).pop(double.parse(controller.text.trim()));
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: p.green,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+              ),
+              child: const Text('Confirm',
+                  style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        );
+      },
+    );
+    controller.dispose();
+    return result;
   }
 
   String _formatDate(DateTime d) {
@@ -975,6 +1150,42 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
     ];
     return '${d.day} ${months[d.month - 1]} ${d.year}';
   }
+}
+
+// ─── Pricing mode chip ────────────────────────────────────────────────────────
+
+class _PricingModeChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final AbodePalette p;
+
+  const _PricingModeChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    required this.p,
+  });
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: onTap,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: selected ? p.orange.withValues(alpha: 0.12) : p.card,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+            color: selected ? p.orange : p.border,
+            width: selected ? 1.5 : 1),
+      ),
+      child: Text(label,
+          style: TextStyle(
+              color: selected ? p.orange : p.sub,
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+    ),
+  );
 }
 
 // ─── Status badge ─────────────────────────────────────────────────────────────
