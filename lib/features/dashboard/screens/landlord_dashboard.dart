@@ -1281,7 +1281,7 @@ class _IncidentsContentState extends ConsumerState<_IncidentsContent> {
                 icon: Icons.timer_outlined,
                 color: col,
                 message: [
-                  if (overdue > 0) '$overdue overdue — Awaab\'s Law risk',
+                  if (overdue > 0) '$overdue damp and mould overdue',
                   if (urgent > 0)  '$urgent approaching 14-day limit',
                 ].join(' · '),
               );
@@ -2241,7 +2241,7 @@ class _PortfolioHealthCard extends StatelessWidget {
               Icon(Icons.timer_outlined, color: p.red, size: 14),
               const SizedBox(width: 6),
               Expanded(child: Text(
-                '$slaBreaches incident${slaBreaches == 1 ? "" : "s"} may breach the 14-day Awaab\'s Law response requirement',
+                '$slaBreaches incident${slaBreaches == 1 ? "" : "s"} open for 14+ days (guidance)',
                 style: TextStyle(color: p.red, fontSize: 12))),
             ])),
         ],

@@ -487,7 +487,7 @@ class _CreateIncidentSheetState extends ConsumerState<_CreateIncidentSheet> {
                   if (_isEmergency)
                     Center(
                       child: Text(
-                        'Awaab\'s Law — landlord must respond within 24 hours',
+                        'Damp or mould hazard: please respond as quickly as you can. This is guidance, not yet a legal deadline for private landlords.',
                         style: TextStyle(
                           color: const Color(0xFFEF4444).withValues(alpha: 0.7),
                           fontSize: 11,

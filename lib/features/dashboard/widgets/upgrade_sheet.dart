@@ -332,7 +332,7 @@ class _ManagePlanSheetState extends ConsumerState<_ManagePlanSheet> {
       'Contractor marketplace',
       'Full compliance suite & document vault',
       'Rent ledger & arrears alerts',
-      'Legal notices (S13, S8) & Awaab\'s Law tracking',
+      'Legal notices (S13, S8) & damp and mould tracking',
     ];
     const hiddenCount = 4; // portfolio analytics, team seat, referencing fee, first property free
 

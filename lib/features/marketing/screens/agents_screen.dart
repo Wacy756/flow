@@ -136,7 +136,7 @@ class _AgentPreview extends StatelessWidget {
       const SizedBox(height: 10),
       const ProductRowMock(
           icon: Icons.person_outline_rounded, iconColor: kRed,
-          title: 'M. Okafor', subtitle: '9 properties · Awaab’s Law breach',
+          title: 'M. Okafor', subtitle: '9 properties · Damp and mould overdue',
           statusLabel: 'Urgent', statusColor: kRed),
     ]);
   }
@@ -218,7 +218,7 @@ class _ComplianceRow extends StatelessWidget {
             'portfolio — so nothing lands on you by surprise.',
         points: const [
           'Expiring certs across every client, ranked by urgency',
-          'Awaab’s Law deadlines tracked on every property',
+          'Damp and mould response deadlines tracked on every property',
           'Know which landlord needs chasing, and why',
         ],
         visual: Column(children: const [
@@ -252,7 +252,7 @@ class _IncidentsRow extends StatelessWidget {
         eyebrow: 'MAINTENANCE',
         title: 'Maintenance across every property.',
         body: 'See every open job across all your clients, approve work, and keep '
-            'vetted contractors moving — with the Awaab’s Law clock visible so urgent '
+            'vetted contractors moving — with the response clock visible so urgent '
             'hazards never sit idle.',
         points: const [
           'One queue of every open job across the portfolio',
@@ -262,7 +262,7 @@ class _IncidentsRow extends StatelessWidget {
         visual: Column(children: const [
           ProductRowMock(
               icon: Icons.warning_amber_rounded, iconColor: kRed,
-              title: 'Damp & mould — 12 Bridge St', subtitle: 'Awaab’s Law · 2 days left',
+              title: 'Damp & mould — 12 Bridge St', subtitle: 'Damp and mould · 2 days left',
               statusLabel: 'Urgent', statusColor: kRed),
           SizedBox(height: 10),
           ProductRowMock(

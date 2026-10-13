@@ -81,7 +81,7 @@ class _Hero extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 18),
-        const Text('First property free, then from £3.50/mo each · Free for your tenants · Cancel any time',
+        const Text('30 days free, then from £9.99/mo · Free for your tenants · Cancel any time',
             style: TextStyle(fontSize: 13, color: kMuted)),
       ],
     );
@@ -172,7 +172,7 @@ class _MaintenanceRow extends StatelessWidget {
             'where every job stands.',
         points: const [
           'Approve repairs and quotes without the back-and-forth',
-          'Awaab’s Law response clocks running automatically',
+          'Damp and mould response timers running automatically, ready for Awaab’s Law',
           'A full history against each property, for every dispute',
         ],
         visual: Column(children: const [
@@ -282,7 +282,7 @@ class _LawBand extends StatelessWidget {
 
   static const _items = [
     (Icons.gpp_good_outlined, 'Renters’ Rights Act ready', 'Correct notice language and processes, kept current with the law.'),
-    (Icons.local_fire_department_outlined, "Awaab’s Law timers", 'Hazard response deadlines tracked automatically on every repair.'),
+    (Icons.local_fire_department_outlined, "Damp and mould timers", 'Response deadlines tracked on every repair, built for when Awaab’s Law reaches private rentals.'),
     (Icons.account_balance_outlined, 'Deposit scheme aware', 'Built around DPS, TDS and MyDeposits — protection logged and dated.'),
   ];
 
@@ -412,7 +412,7 @@ class _CtaBand extends StatelessWidget {
           const SizedBox(height: 32),
           CtaButton(label: 'Get started free', onTap: () => context.go('${AppRoutes.auth}?role=landlord')),
           const SizedBox(height: 16),
-          const Text('First property free, then from £3.50/mo each · Free for your tenants · Cancel any time',
+          const Text('30 days free, then from £9.99/mo · Free for your tenants · Cancel any time',
               textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: kMuted)),
         ]),
       ),

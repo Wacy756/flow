@@ -153,7 +153,7 @@ class _Hero extends StatelessWidget {
         ),
         const SizedBox(height: 18),
         const Text(
-          'Free forever for tenants · First property free, then from £3.50/mo each',
+          'Free forever for tenants · 30 days free, then from £9.99/mo',
           style: TextStyle(fontSize: 13, color: kMuted, height: 1.5),
         ),
       ],
@@ -248,10 +248,10 @@ class _TrustBar extends StatelessWidget {
   const _TrustBar();
 
   static const _items = [
-    (Icons.gpp_good_outlined, "Renters' Rights Act ready"),
-    (Icons.local_fire_department_outlined, "Awaab's Law tracking built in"),
+    (Icons.gpp_good_outlined, "Built around the Renters' Rights Act"),
+    (Icons.local_fire_department_outlined, "Damp and mould tracking, ready for Awaab's Law"),
     (Icons.account_balance_outlined, 'Deposit scheme aware'),
-    (Icons.lock_outline, 'UK-hosted · GDPR compliant'),
+    (Icons.lock_outline, 'Hosted in the EU (Ireland) · Built with UK GDPR in mind'),
   ];
 
   @override
@@ -447,7 +447,7 @@ class _FeatureRows extends StatelessWidget {
             points: const [
               'One tap from “reported” to “resolved”',
               'Quotes and invoices attached to the job',
-              'Awaab’s Law response clocks running in the background',
+              'Damp and mould response timers running in the background, ready for Awaab’s Law',
             ],
             visual: Column(children: const [
               ProductRowMock(
@@ -869,7 +869,7 @@ class _Cta extends StatelessWidget {
           const SizedBox(height: 32),
           CtaButton(label: 'Get started free', onInk: true, onTap: () => context.go(AppRoutes.auth)),
           const SizedBox(height: 16),
-          const Text('Free forever for tenants · First property free, then from £3.50/mo each · Cancel any time',
+          const Text('Free forever for tenants · 30 days free, then from £9.99/mo · Cancel any time',
               textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: kInkSub)),
         ]),
       ),

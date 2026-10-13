@@ -216,7 +216,7 @@ class _TenantRightsSheetState extends State<_TenantRightsSheet> {
         'Emergency (gas leak, flood, no heat in winter): 24 hours',
         'Urgent (broken boiler, severe damp): within 3–7 days',
         'Routine repairs: within 28 days is generally reasonable',
-        "Under Awaab's Law (from 2025): damp & mould must be investigated within 14 days and repaired promptly",
+        "Awaab's Law applies to social housing (since Oct 2025). The government is consulting on extending it to private rentals. Private landlords must still keep homes free of serious hazards.",
       ],
     ),
     const SizedBox(height: 12),
@@ -374,7 +374,7 @@ class _TenantRightsSheetState extends State<_TenantRightsSheet> {
       title: 'Damp, Mould & Hazards',
       items: [
         'Landlord must address hazards under the Housing Health and Safety Rating System (HHSRS)',
-        "Awaab's Law (2025+): damp and mould must be investigated within 14 days",
+        "Awaab's Law applies to social housing (since Oct 2025). The government is consulting on extending it to private rentals.",
         'Category 1 hazards (e.g. dangerous boilers, severe damp) must be rectified urgently',
         'You can report unsafe housing to Environmental Health for a formal inspection',
       ],

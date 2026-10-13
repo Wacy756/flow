@@ -189,7 +189,7 @@ class _ContractorJobDetailPanelState extends ConsumerState<ContractorJobDetailPa
           child: Row(children: [
             Icon(Icons.warning_amber_rounded, color: p.red, size: 14),
             const SizedBox(width: 6),
-            Text("Awaab's Law — legal response deadlines apply",
+            Text("Damp and mould: urgent response expected",
                 style: TextStyle(
                     color: p.red, fontSize: 12, fontWeight: FontWeight.w600)),
           ]),

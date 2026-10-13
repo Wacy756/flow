@@ -180,7 +180,7 @@ enum AbodePlan {
       'Contractor marketplace',
       'Document vault & compliance suite',
       'Rent ledger & arrears alerts',
-      'Legal notices (S13, S8) & Awaab\'s Law tracking',
+      'Legal notices (S13, S8) & damp and mould tracking',
       '£9/tenant referencing · £2.50/doc e-signing',
     ],
     AbodePlan.pro => [

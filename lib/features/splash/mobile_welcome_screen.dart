@@ -78,7 +78,7 @@ class MobileWelcomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 20),
               Text(
-                'Free for tenants · From £3.50/property for landlords',
+                'Free for tenants · 30 days free, then from £9.99/mo for landlords',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: sub.withValues(alpha: 0.65),
